@@ -277,7 +277,9 @@ public class EssentiaStreamParticle extends Particle {
         double time = this.age + partialTickTime;
         double back = Mth.lerp(partialTickTime, this.previousCutTime, this.cutTime);
         // Each ring's texture V follows its own birth time, so the texture flows continuously, including while draining.
-        return EssentiaStreamMeshBuilder.build(samples, this.origin, time, back, this.rgbColor);
+        // The head's last step is its travel direction, which sets the tip's frame, see EssentiaStreamMeshBuilder.
+        Vec3 travel = this.head.position().subtract(this.previousHead.position());
+        return EssentiaStreamMeshBuilder.build(samples, this.origin, time, back, this.rgbColor, travel);
     }
 
     /**

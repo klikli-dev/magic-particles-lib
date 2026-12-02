@@ -80,6 +80,9 @@ public class EssentiaStreamParticle extends Particle {
     private static final double RADIUS_VARIATION_LIMIT = 0.3D;
     // Extra bounds padding for curve bulge and other drift the mesh might reach beyond its route.
     private static final double BOUNDS_MARGIN = 2.0D;
+    // An anchored tail stays held for this many ticks after the last extending emit. The consumer emits every five ticks, so one tick
+    // of slack past that is enough to tell a pause in feeding from the end of it.
+    private static final int FEED_GRACE_TICKS = 6;
     // A colour change settles over this many ticks, about half a second.
     private static final double COLOR_BLEND_TICKS = 10.0D;
     private static final int RGB_MASK = 0xFFFFFF;
@@ -137,13 +140,18 @@ public class EssentiaStreamParticle extends Particle {
     private Vec3 velocity;
     private int routeIndex = 1;
     private boolean arrived;
+    // Whether the tail stays at the start while the stream is fed, see EssentiaStreamParticleOptions.Builder#anchorTail.
+    private final boolean anchorTail;
+    // The age of the last extending emit. The tail of an anchored stream is held while that is recent.
+    private int lastFeedAge;
 
     public EssentiaStreamParticle(ClientLevel level, EssentiaStreamParticleOptions options) {
         // Zero motion: the stream is simulated by this class, not by the vanilla particle physics.
         super(level, options.from().x, options.from().y, options.from().z, 0.0D, 0.0D, 0.0D);
         this.destination = options.to();
         this.origin = options.from();
-        this.route = EssentiaStreamRoute.expand(options.from(), options.waypoints(), options.twirls(), options.to());
+        this.route = EssentiaStreamRoute.expand(options.from(), options.waypoints(), options.twirls(), options.to(), options.cornerRadius());
+        this.anchorTail = options.anchorTail();
         this.rgbColor = options.color();
         this.seed = options.seed();
         this.cruiseSpeed = options.speed() / EssentiaStreamParticleOptions.TICKS_PER_SECOND;
@@ -211,14 +219,43 @@ public class EssentiaStreamParticle extends Particle {
         this.age++;
         this.previousHead = this.head;
         this.previousCutTime = this.cutTime;
-        if (!this.arrived) {
+        boolean wasArrived = this.arrived;
+        if (!wasArrived) {
             this.flyTowardsDestination();
-            // The back end is at most bodyTicks behind the head. It never moves backward.
-            this.cutTime = Math.max(this.cutTime, this.age - this.bodyTicks);
-        } else {
+            if (!this.anchorTail) {
+                // The back end is at most bodyTicks behind the head. It never moves backward.
+                this.cutTime = Math.max(this.cutTime, this.age - this.bodyTicks);
+            }
+        } else if (!this.anchorTail) {
             this.drain();
         }
+        if (this.anchorTail) {
+            this.advanceAnchoredTail(wasArrived);
+        }
         this.pruneTrail();
+    }
+
+    /**
+     * Whether the stream has been fed recently, by an extending emit within {@link #FEED_GRACE_TICKS}. A stream that was never
+     * extended counts as fed from its spawn, for that many ticks.
+     */
+    private boolean isFed() {
+        return this.age - this.lastFeedAge <= FEED_GRACE_TICKS;
+    }
+
+    // An anchored tail is held while the stream is fed. Once feeding stops it moves one tick of path per tick, the stream's speed, so
+    // the drain takes about the travel time of the path. A tail that is held while the head is still flying keeps its place.
+    private void advanceAnchoredTail(boolean wasArrived) {
+        if (this.isFed()) {
+            return;
+        }
+        this.cutTime = Math.min(this.cutTime + 1.0D, this.head.birth());
+        if (wasArrived) {
+            this.emitDissolveDroplet();
+            if (this.cutTime >= this.head.birth()) {
+                this.remove();
+            }
+        }
     }
 
     /**
@@ -265,6 +302,7 @@ public class EssentiaStreamParticle extends Particle {
      * {@link EssentiaStreamParticleOptions.Builder#key(String)}.
      */
     void extend(EssentiaStreamParticleOptions options) {
+        this.lastFeedAge = this.age;
         this.absorb(options.extend());
         this.recolor(options.color());
         this.applyCap(options.maxBodyTicks());

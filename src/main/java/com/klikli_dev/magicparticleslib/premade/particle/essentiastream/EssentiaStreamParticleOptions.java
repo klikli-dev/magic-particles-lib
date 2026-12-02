@@ -5,6 +5,7 @@
 package com.klikli_dev.magicparticleslib.premade.particle.essentiastream;
 
 import com.klikli_dev.magicparticleslib.registry.ParticleTypeRegistry;
+import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -51,6 +52,9 @@ import java.util.Optional;
  * @param maxBodyTicks    cap on the body length in ticks, including merges. 0 means no cap. With a cap, a continuously
  *                        re-emitted stream keeps a body of this many ticks, and its drain after the last emit is this long
  * @param twirls          helical segments inserted into the route, see {@link Twirl}
+ * @param cornerRadius    radius in blocks of the arc that rounds each corner between two legs of the route. 0 keeps the corners sharp.
+ *                        The arc is clamped to half of the shorter adjacent leg. See {@link Builder#cornerRadius(float)}
+ * @param anchorTail      whether the tail stays at the source while the stream is fed, see {@link Builder#anchorTail(boolean)}
  * @param key             identity of the stream, for extending it: an emit with the same key extends the live stream with this
  *                        key instead of starting a new one. Empty means the stream is not keyed. See {@link Builder#key(String)}
  */
@@ -70,8 +74,13 @@ public record EssentiaStreamParticleOptions(
         float legStiffness,
         int maxBodyTicks,
         List<Twirl> twirls,
-        Optional<String> key
+        Optional<String> key,
+        float cornerRadius,
+        boolean anchorTail
 ) implements ParticleOptions {
+    // Corners stay sharp by default, as before cornerRadius existed.
+    public static final float DEFAULT_CORNER_RADIUS = 0.0F;
+    public static final float MAX_CORNER_RADIUS = 4.0F;
     public static final float DEFAULT_RADIUS = 0.15F;
     public static final int DEFAULT_EXTEND = 0;
     public static final float DEFAULT_VERTICAL_BOOST = 0.0F;
@@ -141,6 +150,7 @@ public record EssentiaStreamParticleOptions(
         maxBodyTicks = Mth.clamp(maxBodyTicks, 0, MAX_LENGTH);
         twirls = twirls == null ? List.of() : List.copyOf(twirls);
         key = key == null ? Optional.empty() : key;
+        cornerRadius = Float.isNaN(cornerRadius) ? 0.0F : Mth.clamp(cornerRadius, 0.0F, MAX_CORNER_RADIUS);
     }
 
     /**
@@ -148,7 +158,7 @@ public record EssentiaStreamParticleOptions(
      * It uses the defaults for those, so the stream behaves as it did.
      */
     public EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int seed, float radius, int extend, float verticalBoost, List<Vec3> waypoints, Optional<Vec3> launchDirection, int length, float speed) {
-        this(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed, DEFAULT_WAYPOINT_REACH, DEFAULT_LEG_STIFFNESS, DEFAULT_MAX_BODY_TICKS, List.of(), Optional.empty());
+        this(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed, DEFAULT_WAYPOINT_REACH, DEFAULT_LEG_STIFFNESS, DEFAULT_MAX_BODY_TICKS, List.of(), Optional.empty(), DEFAULT_CORNER_RADIUS, false);
     }
 
     private static final Codec<Twirl> TWIRL_CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -160,24 +170,52 @@ public record EssentiaStreamParticleOptions(
             Codec.FLOAT.fieldOf("endY").forGetter(Twirl::endY)
     ).apply(instance, Twirl::new));
 
-    public static final MapCodec<EssentiaStreamParticleOptions> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-            Vec3.CODEC.fieldOf("from").forGetter(EssentiaStreamParticleOptions::from),
-            Vec3.CODEC.fieldOf("to").forGetter(EssentiaStreamParticleOptions::to),
-            Codec.INT.fieldOf("color").forGetter(EssentiaStreamParticleOptions::color),
-            Codec.INT.fieldOf("seed").forGetter(EssentiaStreamParticleOptions::seed),
-            Codec.FLOAT.fieldOf("radius").forGetter(EssentiaStreamParticleOptions::radius),
-            Codec.INT.fieldOf("extend").forGetter(EssentiaStreamParticleOptions::extend),
-            Codec.FLOAT.fieldOf("verticalBoost").forGetter(EssentiaStreamParticleOptions::verticalBoost),
-            Vec3.CODEC.listOf().optionalFieldOf("waypoints", List.of()).forGetter(EssentiaStreamParticleOptions::waypoints),
-            Vec3.CODEC.optionalFieldOf("launchDirection").forGetter(EssentiaStreamParticleOptions::launchDirection),
-            Codec.INT.optionalFieldOf("length", DEFAULT_LENGTH).forGetter(EssentiaStreamParticleOptions::length),
-            Codec.FLOAT.optionalFieldOf("speed", DEFAULT_SPEED).forGetter(EssentiaStreamParticleOptions::speed),
-            Codec.FLOAT.optionalFieldOf("waypointReach", DEFAULT_WAYPOINT_REACH).forGetter(EssentiaStreamParticleOptions::waypointReach),
-            Codec.FLOAT.optionalFieldOf("legStiffness", DEFAULT_LEG_STIFFNESS).forGetter(EssentiaStreamParticleOptions::legStiffness),
-            Codec.INT.optionalFieldOf("maxBodyTicks", DEFAULT_MAX_BODY_TICKS).forGetter(EssentiaStreamParticleOptions::maxBodyTicks),
-            TWIRL_CODEC.listOf().optionalFieldOf("twirls", List.of()).forGetter(EssentiaStreamParticleOptions::twirls),
-            Codec.STRING.optionalFieldOf("key").forGetter(EssentiaStreamParticleOptions::key)
-    ).apply(instance, EssentiaStreamParticleOptions::new));
+    // A record codec takes at most sixteen fields, so the codec is two groups joined into one.
+    private record CoreCodecFields(Vec3 from, Vec3 to, int color, int seed, float radius, int extend, float verticalBoost, List<Vec3> waypoints) {
+    }
+
+    private record ShapeCodecFields(Optional<Vec3> launchDirection, int length, float speed, float waypointReach, float legStiffness,
+                                    int maxBodyTicks, List<Twirl> twirls, Optional<String> key, float cornerRadius, boolean anchorTail) {
+    }
+
+    private static final MapCodec<CoreCodecFields> CORE_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+            Vec3.CODEC.fieldOf("from").forGetter(CoreCodecFields::from),
+            Vec3.CODEC.fieldOf("to").forGetter(CoreCodecFields::to),
+            Codec.INT.fieldOf("color").forGetter(CoreCodecFields::color),
+            Codec.INT.fieldOf("seed").forGetter(CoreCodecFields::seed),
+            Codec.FLOAT.fieldOf("radius").forGetter(CoreCodecFields::radius),
+            Codec.INT.fieldOf("extend").forGetter(CoreCodecFields::extend),
+            Codec.FLOAT.fieldOf("verticalBoost").forGetter(CoreCodecFields::verticalBoost),
+            Vec3.CODEC.listOf().optionalFieldOf("waypoints", List.of()).forGetter(CoreCodecFields::waypoints)
+    ).apply(instance, CoreCodecFields::new));
+
+    private static final MapCodec<ShapeCodecFields> SHAPE_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+            Vec3.CODEC.optionalFieldOf("launchDirection").forGetter(ShapeCodecFields::launchDirection),
+            Codec.INT.optionalFieldOf("length", DEFAULT_LENGTH).forGetter(ShapeCodecFields::length),
+            Codec.FLOAT.optionalFieldOf("speed", DEFAULT_SPEED).forGetter(ShapeCodecFields::speed),
+            Codec.FLOAT.optionalFieldOf("waypointReach", DEFAULT_WAYPOINT_REACH).forGetter(ShapeCodecFields::waypointReach),
+            Codec.FLOAT.optionalFieldOf("legStiffness", DEFAULT_LEG_STIFFNESS).forGetter(ShapeCodecFields::legStiffness),
+            Codec.INT.optionalFieldOf("maxBodyTicks", DEFAULT_MAX_BODY_TICKS).forGetter(ShapeCodecFields::maxBodyTicks),
+            TWIRL_CODEC.listOf().optionalFieldOf("twirls", List.of()).forGetter(ShapeCodecFields::twirls),
+            Codec.STRING.optionalFieldOf("key").forGetter(ShapeCodecFields::key),
+            Codec.FLOAT.optionalFieldOf("cornerRadius", DEFAULT_CORNER_RADIUS).forGetter(ShapeCodecFields::cornerRadius),
+            Codec.BOOL.optionalFieldOf("anchorTail", false).forGetter(ShapeCodecFields::anchorTail)
+    ).apply(instance, ShapeCodecFields::new));
+
+    public static final MapCodec<EssentiaStreamParticleOptions> CODEC = Codec.mapPair(CORE_CODEC, SHAPE_CODEC).xmap(
+            pair -> new EssentiaStreamParticleOptions(
+                    pair.getFirst().from(), pair.getFirst().to(), pair.getFirst().color(), pair.getFirst().seed(), pair.getFirst().radius(),
+                    pair.getFirst().extend(), pair.getFirst().verticalBoost(), pair.getFirst().waypoints(),
+                    pair.getSecond().launchDirection(), pair.getSecond().length(), pair.getSecond().speed(), pair.getSecond().waypointReach(),
+                    pair.getSecond().legStiffness(), pair.getSecond().maxBodyTicks(), pair.getSecond().twirls(), pair.getSecond().key(),
+                    pair.getSecond().cornerRadius(), pair.getSecond().anchorTail()),
+            options -> Pair.of(
+                    new CoreCodecFields(options.from(), options.to(), options.color(), options.seed(), options.radius(), options.extend(),
+                            options.verticalBoost(), options.waypoints()),
+                    new ShapeCodecFields(options.launchDirection(), options.length(), options.speed(), options.waypointReach(),
+                            options.legStiffness(), options.maxBodyTicks(), options.twirls(), options.key(), options.cornerRadius(),
+                            options.anchorTail()))
+    );
 
     // The record has more fields than StreamCodec.composite supports, so the network format is written by hand.
     public static final StreamCodec<RegistryFriendlyByteBuf, EssentiaStreamParticleOptions> STREAM_CODEC = StreamCodec.of(
@@ -210,7 +248,7 @@ public record EssentiaStreamParticleOptions(
      * counts its whole helix.
      */
     public double routeLength() {
-        return EssentiaStreamRoute.length(EssentiaStreamRoute.expand(this.from, this.waypoints, this.twirls, this.to));
+        return EssentiaStreamRoute.length(EssentiaStreamRoute.expand(this.from, this.waypoints, this.twirls, this.to, this.cornerRadius));
     }
 
     /**
@@ -258,6 +296,8 @@ public record EssentiaStreamParticleOptions(
         }
         buf.writeBoolean(value.key().isPresent());
         value.key().ifPresent(buf::writeUtf);
+        ByteBufCodecs.FLOAT.encode(buf, value.cornerRadius());
+        buf.writeBoolean(value.anchorTail());
     }
 
     private static EssentiaStreamParticleOptions decode(RegistryFriendlyByteBuf buf) {
@@ -291,7 +331,9 @@ public record EssentiaStreamParticleOptions(
             twirls.add(new Twirl(twirlIndex, center, twirlRadius, turns, startY, endY));
         }
         Optional<String> key = buf.readBoolean() ? Optional.of(buf.readUtf()) : Optional.empty();
-        return new EssentiaStreamParticleOptions(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed, waypointReach, legStiffness, maxBodyTicks, twirls, key);
+        float cornerRadius = ByteBufCodecs.FLOAT.decode(buf);
+        boolean anchorTail = buf.readBoolean();
+        return new EssentiaStreamParticleOptions(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed, waypointReach, legStiffness, maxBodyTicks, twirls, key, cornerRadius, anchorTail);
     }
 
     /**
@@ -325,6 +367,8 @@ public record EssentiaStreamParticleOptions(
         private float legStiffness = DEFAULT_LEG_STIFFNESS;
         private int maxBodyTicks = DEFAULT_MAX_BODY_TICKS;
         private String key;
+        private float cornerRadius = DEFAULT_CORNER_RADIUS;
+        private boolean anchorTail;
 
         private Builder(int color) {
             this.color = color;
@@ -464,6 +508,33 @@ public record EssentiaStreamParticleOptions(
             return this;
         }
 
+        /**
+         * Rounds each corner of the route between two legs with a circular arc of this radius, tangent to both legs. Default
+         * {@value #DEFAULT_CORNER_RADIUS}, which keeps the corners sharp. The arc is walked at cruise speed, so it keeps its
+         * radius. It is clamped to half of the shorter adjacent leg, so neighbouring corners never overlap, and it is not applied
+         * where a twirl leaves a corner. A corner into a twirl is rounded toward the helix start, which lies on the tangent
+         * line from the corner. The launch is not rounded: the head starts along its launch direction.
+         */
+        public Builder cornerRadius(float radius) {
+            this.cornerRadius = radius;
+            return this;
+        }
+
+        /**
+         * Pins the tail to the start of the route while the stream is fed, and lets it travel once feeding stops. Default
+         * {@code false}, which keeps the earlier behaviour.
+         * <p>
+         * While emits with the key keep arriving (see {@link #key(String)}), the tail stays where the stream started, so the body
+         * spans the travelled path from the start to the head, and it never grows beyond the path. Once feeding has stopped for a
+         * few ticks, the tail moves along the path at the stream's speed, one tick of path per tick, so the drain takes about the
+         * path's travel time. A tail that has begun moving stays where it is if feeding resumes, and then holds until feeding stops
+         * again. While the tail is anchored, {@link #maxBodyTicks(int)} does not apply, because the path bounds the body.
+         */
+        public Builder anchorTail(boolean anchorTail) {
+            this.anchorTail = anchorTail;
+            return this;
+        }
+
         public EssentiaStreamParticleOptions build() {
             Vec3 source = this.exit != null ? this.exit.anchor() : this.from;
             Vec3 destination = this.entry != null ? this.entry.anchor() : this.to;
@@ -492,7 +563,7 @@ public record EssentiaStreamParticleOptions(
             }
 
             int streamSeed = this.seed != null ? this.seed : RandomSource.create().nextInt();
-            return new EssentiaStreamParticleOptions(source, destination, this.color, streamSeed, this.radius, this.extend, this.verticalBoost, waypoints, launch, this.length, this.speed, this.waypointReach, this.legStiffness, this.maxBodyTicks, twirlSegments, Optional.ofNullable(this.key));
+            return new EssentiaStreamParticleOptions(source, destination, this.color, streamSeed, this.radius, this.extend, this.verticalBoost, waypoints, launch, this.length, this.speed, this.waypointReach, this.legStiffness, this.maxBodyTicks, twirlSegments, Optional.ofNullable(this.key), this.cornerRadius, this.anchorTail);
         }
 
         // A twirl and the number of via points before it. The index is only known once build() knows about the exit.

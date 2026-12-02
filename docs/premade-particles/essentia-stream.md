@@ -91,6 +91,8 @@ Each sample's radius is set when it is laid. Then it is shaped when it is drawn:
 | `maxBodyTicks` | `int` | `0` | Cap on the body length in ticks, including merges. `0` is no cap. Clamped to `400`. See [Body cap](#body-cap) |
 | `twirls` | `List<Twirl>` | empty | Helices inserted into the route, each with an index, a centre, a radius, turns, and start and end heights. See [Twirls](#twirls) |
 | `key` | `Optional<String>` | empty | Identity of the stream. An emit with the same key extends the live stream, whatever its endpoints and colour. See [Extending a stream](#extending-a-stream) |
+| `cornerRadius` | `float` | `0.0` | Radius in blocks of the arc that rounds each corner between two legs. Clamped to half the shorter adjacent leg, and capped at `4`. See [Corner rounding](#corner-rounding) |
+| `anchorTail` | `boolean` | `false` | Holds the tail at the start while the stream is fed, then lets it travel at the stream's speed. See [Anchored tail](#anchored-tail) |
 
 Use `EssentiaStreamParticleOptions.of(from, to, color)` and its overloads `of(from, to, color, radius, extend)`, `of(from, to, color, radius, extend, length)` or `of(from, to, color, radius, extend, length, speed)` for the common cases. Use the [builder](#ports) for ports and waypoints, or construct the record directly.
 
@@ -130,7 +132,7 @@ EssentiaStreamParticleOptions options = EssentiaStreamParticleOptions.builder(0x
         .build();
 ```
 
-Builder methods: `from`, `to`, `exit`, `entry`, `via` (adds a waypoint between the exit and entry clearance points), `twirl`, `launchDirection`, `seed`, `radius`, `extend`, `verticalBoost`, `length`, `speed`, `waypointReach`, `legStiffness`, `maxBodyTicks`, `key` and `build`. A route shorter than 1.75 blocks, from the exit anchor to the entry anchor, goes straight to the destination, without the clearance points.
+Builder methods: `from`, `to`, `exit`, `entry`, `via` (adds a waypoint between the exit and entry clearance points), `twirl`, `launchDirection`, `seed`, `radius`, `extend`, `verticalBoost`, `length`, `speed`, `waypointReach`, `legStiffness`, `maxBodyTicks`, `key`, `cornerRadius`, `anchorTail` and `build`. A route shorter than 1.75 blocks, from the exit anchor to the entry anchor, goes straight to the destination, without the clearance points.
 
 `EssentiaStreams.spawn(level, exitPort, entryPort, color)` is shorthand for an exit and an entry with the defaults.
 
@@ -171,6 +173,33 @@ EssentiaStreamParticleOptions options = EssentiaStreamParticleOptions.builder(0x
 ### Body cap
 
 `maxBodyTicks(int)` (default `0`, which means no cap, clamped to `400`) caps the body length in ticks, including merges. Without a cap, every merge makes the body longer until it spans the whole route. With a cap, a stream that is re-emitted every few ticks keeps a body of this many ticks, and it drains in about this many ticks after its last emit. Set it equal to `length` for a fixed-length body.
+
+### Corner rounding
+
+`cornerRadius(float)` (default `0`, which keeps the corners sharp, clamped to `4`) replaces each corner between two straight legs with a circular arc of that radius, tangent to both legs. The arc is walked at cruise speed by arc length, like a twirl, so its radius holds. The arc is clamped to half of the shorter adjacent leg, so neighbouring corners never overlap.
+
+- A corner where a twirl leaves the route is not rounded, because the helix's end is the start of that corner's leg.
+- A corner into a twirl is rounded, and the arc meets the helix on its tangent line from the corner, so the approach stays tangent to the helix.
+- The launch is not rounded. The head starts along its launch direction, so a bend straight after the start stays sharp.
+
+```java
+EssentiaStreamParticleOptions options = EssentiaStreamParticleOptions.builder(colour)
+        .from(start)
+        .launchDirection(UP)
+        .via(peak)                 // the corner at the peak is rounded
+        .to(destination)
+        .cornerRadius(0.3F)
+        .build();
+```
+
+### Anchored tail
+
+`anchorTail(boolean)` (default `false`) keeps the tail at the start of the route while the stream is fed, so the body is one connected run from the start to the head and never grows past the path.
+
+- **Feeding:** an extending emit (see [Extending a stream](#extending-a-stream)) counts as feeding. While emits keep arriving, the tail stays where it was, so the body spans the travelled path.
+- **Releasing:** once no emit has arrived for six ticks, the tail moves along the path at the stream's speed, one tick of path per tick. The drain therefore takes about the path's travel time, plus the six ticks of grace.
+- **Resuming:** a tail that has started moving stays where it is if feeding resumes, and holds until feeding stops again. It is not pinned back to the start.
+- **Cap:** while the tail is anchored, [`maxBodyTicks`](#body-cap) does not apply, because the path bounds the body. Without an anchor, the cap works as before.
 
 ## Extending a stream
 
@@ -267,7 +296,7 @@ serverLevel.sendParticles(options, from.x, from.y, from.z, 1, 0.0D, 0.0D, 0.0D, 
 - `extend` no longer holds a static tube. It sets the body length at creation (`max(length, extend)`), and merges add to the body.
 - The default `radius` is `0.15`, and the default `speed` is `1.25` blocks per second (it was `0.12` and `6.0`).
 - `verticalBoost` is in blocks per second and is an initial velocity. The earlier decaying hop is gone.
-- `waypointReach`, `legStiffness`, `maxBodyTicks`, `twirls` and `key` are new. Their defaults keep the earlier behaviour, and the 11-argument `EssentiaStreamParticleOptions` constructor still works and uses them. The network format has the new fields, so the client and the server need the same version of this library.
+- `waypointReach`, `legStiffness`, `maxBodyTicks`, `twirls`, `key`, `cornerRadius` and `anchorTail` are new. Their defaults keep the earlier behaviour, and the 11-argument `EssentiaStreamParticleOptions` constructor still works and uses them. The network format has the new fields, so the client and the server need the same version of this library.
 
 ## Command usage
 

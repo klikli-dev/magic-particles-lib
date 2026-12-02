@@ -36,6 +36,9 @@ final class EssentiaStreamMeshBuilder {
     // The head ring is never zero. The sweep skips faces whose ring edges have zero length, so a zero-radius head drops the
     // faces of the whole tip and leaves it open. One millimetre keeps the faces, and the tip still reads as a point.
     private static final float TIP_RADIUS = 0.001F;
+    // Every ring is at least this wide (10 micrometres). The sweep drops faces between rings whose edges are shorter than about
+    // 1e-6 blocks, so a taper that gets smaller than that would leave a hole, one ring in from either end.
+    private static final float RING_FLOOR = 1.0E-5F;
     // A travel vector shorter than this (squared) is treated as no travel.
     private static final double TRAVEL_EPSILON = 1.0E-12D;
     // The tip's neighbour counts as agreeing with the travel when it points backward at least this well (cosine of 60 degrees).
@@ -77,9 +80,9 @@ final class EssentiaStreamMeshBuilder {
             double slot = Math.max(0.0D, time - sample.birth());
             double phase = slot + time;
             Vec3 position = wobble(sample.position().subtract(origin), phase);
-            float radius = radius(sample, slot, phase, back);
-            if (index == 0) {
-                // Index 0 is the live head.
+            float radius = Math.max(radius(sample, slot, phase, back), RING_FLOOR);
+            if (index == 0 || index == samples.size() - 1) {
+                // Index 0 is the live head, the last index is the tail. Both taper to zero, so both get the minimum radius.
                 radius = Math.max(radius, TIP_RADIUS);
             }
             points.add(PathPoint.of(position)
@@ -120,13 +123,14 @@ final class EssentiaStreamMeshBuilder {
     }
 
     // The texture V comes from each point, so the path-length scale and offset are left at their neutral values.
-    // Caps stay off. The head ring has a minimum radius (TIP_RADIUS), because the sweep drops faces between zero-radius rings.
+    // The end rings have a minimum radius (TIP_RADIUS), because the sweep drops faces between zero-radius rings. The caps then
+    // close the two 1 mm ends, so the stream is a closed mesh.
     // PATH_EDGE normals are enough because the stream is fullbright.
     // VERTEX_CYLINDER maps U around the tube and V along the stream, head first.
     private static final ExtrusionOptions OPTIONS = Extrusion.options()
             .joinStyle(JoinStyle.ANGLE)
             .normalStyle(NormalStyle.PATH_EDGE)
-            .capEnds(false)
+            .capEnds(true)
             .textureMode(TextureCoordinateMode.VERTEX_CYLINDER)
             .tubeSegments(TUBE_SEGMENTS)
             .build();

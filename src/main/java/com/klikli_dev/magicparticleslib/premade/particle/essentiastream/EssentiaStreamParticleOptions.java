@@ -28,7 +28,9 @@ import java.util.Optional;
  * The source is {@code from}, not the particle spawn position, so the same options can be used with
  * {@code ServerLevel.sendParticles} as well as {@code ClientLevel.addParticle}.
  * <p>
- * Ports ({@link StreamPort}) are resolved into these plain fields by {@link Builder}, so they need no codec of their own.
+ * Ports ({@link StreamPort}) and twirls ({@link Twirl}) are resolved into these plain fields by {@link Builder}.
+ * Every field added after the first release has a default that keeps the earlier behaviour, both in the codecs and in the
+ * 11-argument constructor.
  *
  * @param from            start of the stream
  * @param to              destination the stream flies to and drains into
@@ -36,14 +38,37 @@ import java.util.Optional;
  * @param seed            seed for the launch direction and the radius variation and pulse
  * @param radius          body radius in blocks, before the per-stream variation
  * @param extend          minimum body length in ticks when the stream is created (the body is {@code max(length, extend)});
- *                        a merge into a live stream adds {@code max(extend, 5)} ticks
+ *                        a merge into a live stream adds {@code max(extend, 5)} ticks, capped by {@code maxBodyTicks}
  * @param verticalBoost   initial upward speed in blocks per second; 0 disables it
- * @param waypoints       optional intermediate points the stream passes through before {@code to}
+ * @param waypoints       optional intermediate points the stream steers through before {@code to}
  * @param launchDirection optional direction to leave {@code from} in; empty for a seeded launch
  * @param length          body length in ticks of travel: the body is the path the head flew in the last {@code length} ticks
  * @param speed           head speed in blocks per second. The steering and the launch scale with it
+ * @param waypointReach   distance in blocks at which a steered waypoint counts as reached. Smaller values turn corners more
+ *                        tightly. The reach is never below what one tick of travel needs, so the head cannot skip a waypoint
+ * @param legStiffness    how strongly the head is held on the straight line of its current leg, per tick squared. 0 disables
+ *                        it. Values around 0.1 to 0.3 keep legs straight, and they are what makes small reaches clean
+ * @param maxBodyTicks    cap on the body length in ticks, including merges. 0 means no cap. With a cap, a continuously
+ *                        re-emitted stream keeps a body of this many ticks, and its drain after the last emit is this long
+ * @param twirls          helical segments inserted into the route, see {@link Twirl}
  */
-public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int seed, float radius, int extend, float verticalBoost, List<Vec3> waypoints, Optional<Vec3> launchDirection, int length, float speed) implements ParticleOptions {
+public record EssentiaStreamParticleOptions(
+        Vec3 from,
+        Vec3 to,
+        int color,
+        int seed,
+        float radius,
+        int extend,
+        float verticalBoost,
+        List<Vec3> waypoints,
+        Optional<Vec3> launchDirection,
+        int length,
+        float speed,
+        float waypointReach,
+        float legStiffness,
+        int maxBodyTicks,
+        List<Twirl> twirls
+) implements ParticleOptions {
     public static final float DEFAULT_RADIUS = 0.15F;
     public static final int DEFAULT_EXTEND = 0;
     public static final float DEFAULT_VERTICAL_BOOST = 0.0F;
@@ -55,10 +80,47 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
     // Slowest is syrupy but still moves; fastest is a fast streak that the sampling and steering still handle.
     public static final float MIN_SPEED = 0.25F;
     public static final float MAX_SPEED = 20.0F;
+    // The reach used before waypointReach existed. Reaches below one tick of travel are raised to that, so the head cannot skip one.
+    public static final float DEFAULT_WAYPOINT_REACH = 0.4F;
+    public static final float MIN_WAYPOINT_REACH = 0.01F;
+    public static final float MAX_WAYPOINT_REACH = 4.0F;
+    public static final float DEFAULT_LEG_STIFFNESS = 0.0F;
+    // Above this the cross-track correction overshoots the line.
+    public static final float MAX_LEG_STIFFNESS = 1.0F;
+    // 0 means the body is not capped, which is how streams behaved before maxBodyTicks existed.
+    public static final int DEFAULT_MAX_BODY_TICKS = 0;
     public static final int TICKS_PER_SECOND = 20;
     // Routes shorter than this go straight to the target, without the port clearance points.
     public static final double SHORT_ROUTE_DISTANCE = 1.75D;
     private static final int RGB_MASK = 0xFFFFFF;
+
+    /**
+     * A helical segment of the route: the head spirals around a vertical axis from {@code startY} to {@code endY}.
+     * <p>
+     * The helix starts at the height {@code startY}, at the point of its circle that a straight line from the point before it
+     * in the route touches, so the stream joins the helix without a corner. It turns {@code turns} times around
+     * {@code center}, counter-clockwise when seen from above for positive turns, and clockwise for negative ones. The head
+     * walks the helix at cruise speed, so its radius and its pitch are the ones given here, whatever the steering does
+     * elsewhere. The helix's own points are never steered to, so {@link Builder#waypointReach(float)} does not change it.
+     *
+     * @param index   the number of waypoints before the helix. The helix is inserted before the waypoint at this index,
+     *                so 0 puts it straight after {@code from}, and the number of waypoints puts it just before {@code to}
+     * @param center  a point on the axis. Only its x and z are used for the circle
+     * @param radius  radius of the helix in blocks, from 0.01 to 4.0
+     * @param turns   number of turns; the sign sets the direction. Zero adds nothing. Up to 16 in magnitude
+     * @param startY  height of the first point of the helix
+     * @param endY    height of the last point of the helix
+     */
+    public record Twirl(int index, Vec3 center, float radius, float turns, float startY, float endY) {
+        public Twirl {
+            index = Math.max(0, index);
+            center = center == null ? Vec3.ZERO : center;
+            radius = Float.isNaN(radius) ? EssentiaStreamRoute.MIN_TWIRL_RADIUS : Mth.clamp(radius, EssentiaStreamRoute.MIN_TWIRL_RADIUS, EssentiaStreamRoute.MAX_TWIRL_RADIUS);
+            turns = Float.isNaN(turns) ? 0.0F : Mth.clamp(turns, -EssentiaStreamRoute.MAX_TWIRL_TURNS, EssentiaStreamRoute.MAX_TWIRL_TURNS);
+            startY = Float.isNaN(startY) ? 0.0F : startY;
+            endY = Float.isNaN(endY) ? 0.0F : endY;
+        }
+    }
 
     public EssentiaStreamParticleOptions {
         from = from == null ? Vec3.ZERO : from;
@@ -71,7 +133,28 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
         launchDirection = launchDirection == null ? Optional.empty() : launchDirection;
         length = Mth.clamp(length, MIN_LENGTH, MAX_LENGTH);
         speed = Float.isNaN(speed) ? DEFAULT_SPEED : Mth.clamp(speed, MIN_SPEED, MAX_SPEED);
+        waypointReach = Float.isNaN(waypointReach) ? DEFAULT_WAYPOINT_REACH : Mth.clamp(waypointReach, MIN_WAYPOINT_REACH, MAX_WAYPOINT_REACH);
+        legStiffness = Float.isNaN(legStiffness) ? DEFAULT_LEG_STIFFNESS : Mth.clamp(legStiffness, 0.0F, MAX_LEG_STIFFNESS);
+        maxBodyTicks = Mth.clamp(maxBodyTicks, 0, MAX_LENGTH);
+        twirls = twirls == null ? List.of() : List.copyOf(twirls);
     }
+
+    /**
+     * The 11-argument constructor from before waypoint reach, leg stiffness, the body cap and twirls existed.
+     * It uses the defaults for those, so the stream behaves as it did.
+     */
+    public EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int seed, float radius, int extend, float verticalBoost, List<Vec3> waypoints, Optional<Vec3> launchDirection, int length, float speed) {
+        this(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed, DEFAULT_WAYPOINT_REACH, DEFAULT_LEG_STIFFNESS, DEFAULT_MAX_BODY_TICKS, List.of());
+    }
+
+    private static final Codec<Twirl> TWIRL_CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            Codec.INT.optionalFieldOf("index", 0).forGetter(Twirl::index),
+            Vec3.CODEC.fieldOf("center").forGetter(Twirl::center),
+            Codec.FLOAT.fieldOf("radius").forGetter(Twirl::radius),
+            Codec.FLOAT.fieldOf("turns").forGetter(Twirl::turns),
+            Codec.FLOAT.fieldOf("startY").forGetter(Twirl::startY),
+            Codec.FLOAT.fieldOf("endY").forGetter(Twirl::endY)
+    ).apply(instance, Twirl::new));
 
     public static final MapCodec<EssentiaStreamParticleOptions> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             Vec3.CODEC.fieldOf("from").forGetter(EssentiaStreamParticleOptions::from),
@@ -84,10 +167,14 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
             Vec3.CODEC.listOf().optionalFieldOf("waypoints", List.of()).forGetter(EssentiaStreamParticleOptions::waypoints),
             Vec3.CODEC.optionalFieldOf("launchDirection").forGetter(EssentiaStreamParticleOptions::launchDirection),
             Codec.INT.optionalFieldOf("length", DEFAULT_LENGTH).forGetter(EssentiaStreamParticleOptions::length),
-            Codec.FLOAT.optionalFieldOf("speed", DEFAULT_SPEED).forGetter(EssentiaStreamParticleOptions::speed)
+            Codec.FLOAT.optionalFieldOf("speed", DEFAULT_SPEED).forGetter(EssentiaStreamParticleOptions::speed),
+            Codec.FLOAT.optionalFieldOf("waypointReach", DEFAULT_WAYPOINT_REACH).forGetter(EssentiaStreamParticleOptions::waypointReach),
+            Codec.FLOAT.optionalFieldOf("legStiffness", DEFAULT_LEG_STIFFNESS).forGetter(EssentiaStreamParticleOptions::legStiffness),
+            Codec.INT.optionalFieldOf("maxBodyTicks", DEFAULT_MAX_BODY_TICKS).forGetter(EssentiaStreamParticleOptions::maxBodyTicks),
+            TWIRL_CODEC.listOf().optionalFieldOf("twirls", List.of()).forGetter(EssentiaStreamParticleOptions::twirls)
     ).apply(instance, EssentiaStreamParticleOptions::new));
 
-    // The record has eleven fields, more than StreamCodec.composite supports, so the network format is written by hand.
+    // The record has more fields than StreamCodec.composite supports, so the network format is written by hand.
     public static final StreamCodec<RegistryFriendlyByteBuf, EssentiaStreamParticleOptions> STREAM_CODEC = StreamCodec.of(
             EssentiaStreamParticleOptions::encode,
             EssentiaStreamParticleOptions::decode
@@ -114,16 +201,11 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
     }
 
     /**
-     * The length of the route from {@link #from()} through the waypoints to {@link #to()}, in blocks.
+     * The length of the route from {@link #from()} through the waypoints and twirls to {@link #to()}, in blocks. A twirl
+     * counts its whole helix.
      */
     public double routeLength() {
-        double total = 0.0D;
-        Vec3 previous = this.from;
-        for (Vec3 point : this.waypoints) {
-            total += previous.distanceTo(point);
-            previous = point;
-        }
-        return total + previous.distanceTo(this.to);
+        return EssentiaStreamRoute.length(EssentiaStreamRoute.expand(this.from, this.waypoints, this.twirls, this.to));
     }
 
     /**
@@ -157,6 +239,18 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
         value.launchDirection().ifPresent(direction -> Vec3.STREAM_CODEC.encode(buf, direction));
         ByteBufCodecs.VAR_INT.encode(buf, value.length());
         ByteBufCodecs.FLOAT.encode(buf, value.speed());
+        ByteBufCodecs.FLOAT.encode(buf, value.waypointReach());
+        ByteBufCodecs.FLOAT.encode(buf, value.legStiffness());
+        ByteBufCodecs.VAR_INT.encode(buf, value.maxBodyTicks());
+        buf.writeVarInt(value.twirls().size());
+        for (Twirl twirl : value.twirls()) {
+            ByteBufCodecs.VAR_INT.encode(buf, twirl.index());
+            Vec3.STREAM_CODEC.encode(buf, twirl.center());
+            ByteBufCodecs.FLOAT.encode(buf, twirl.radius());
+            ByteBufCodecs.FLOAT.encode(buf, twirl.turns());
+            ByteBufCodecs.FLOAT.encode(buf, twirl.startY());
+            ByteBufCodecs.FLOAT.encode(buf, twirl.endY());
+        }
     }
 
     private static EssentiaStreamParticleOptions decode(RegistryFriendlyByteBuf buf) {
@@ -175,7 +269,21 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
         Optional<Vec3> launchDirection = buf.readBoolean() ? Optional.of(Vec3.STREAM_CODEC.decode(buf)) : Optional.empty();
         int length = ByteBufCodecs.VAR_INT.decode(buf);
         float speed = ByteBufCodecs.FLOAT.decode(buf);
-        return new EssentiaStreamParticleOptions(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed);
+        float waypointReach = ByteBufCodecs.FLOAT.decode(buf);
+        float legStiffness = ByteBufCodecs.FLOAT.decode(buf);
+        int maxBodyTicks = ByteBufCodecs.VAR_INT.decode(buf);
+        int twirlCount = buf.readVarInt();
+        List<Twirl> twirls = new ArrayList<>(twirlCount);
+        for (int index = 0; index < twirlCount; index++) {
+            int twirlIndex = ByteBufCodecs.VAR_INT.decode(buf);
+            Vec3 center = Vec3.STREAM_CODEC.decode(buf);
+            float twirlRadius = ByteBufCodecs.FLOAT.decode(buf);
+            float turns = ByteBufCodecs.FLOAT.decode(buf);
+            float startY = ByteBufCodecs.FLOAT.decode(buf);
+            float endY = ByteBufCodecs.FLOAT.decode(buf);
+            twirls.add(new Twirl(twirlIndex, center, twirlRadius, turns, startY, endY));
+        }
+        return new EssentiaStreamParticleOptions(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed, waypointReach, legStiffness, maxBodyTicks, twirls);
     }
 
     /**
@@ -187,11 +295,13 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
      * straight to the destination without the port clearance points.
      * <p>
      * Explicit waypoints from {@link #via(Vec3)} go between the exit and entry clearance points. They can come from a
-     * pathfinder; this builder does not compute them.
+     * pathfinder; this builder does not compute them. Twirls from {@link #twirl(Vec3, float, float, float, float)} go at
+     * the point in the list where they were added.
      */
     public static final class Builder {
         private final int color;
         private final List<Vec3> via = new ArrayList<>();
+        private final List<PendingTwirl> twirls = new ArrayList<>();
         private Vec3 from = Vec3.ZERO;
         private Vec3 to = Vec3.ZERO;
         private StreamPort exit;
@@ -203,6 +313,9 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
         private float verticalBoost = DEFAULT_VERTICAL_BOOST;
         private int length = DEFAULT_LENGTH;
         private float speed = DEFAULT_SPEED;
+        private float waypointReach = DEFAULT_WAYPOINT_REACH;
+        private float legStiffness = DEFAULT_LEG_STIFFNESS;
+        private int maxBodyTicks = DEFAULT_MAX_BODY_TICKS;
 
         private Builder(int color) {
             this.color = color;
@@ -232,6 +345,26 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
 
         public Builder via(Vec3 waypoint) {
             this.via.add(waypoint);
+            return this;
+        }
+
+        /**
+         * Adds a helical segment at this point of the route. See {@link Twirl} for the parameters.
+         * <p>
+         * For example, a descending spiral over a target that ends at the destination:
+         * <pre>{@code
+         * builder.twirl(targetCentre, 0.25F, 1.5F, 1.2F, 0.0F).to(targetCentre.add(0.25D, 0.0D, 0.0D));
+         * }</pre>
+         *
+         * @param center the point on the axis of the helix; its y is ignored
+         * @param radius radius of the helix in blocks
+         * @param turns  number of turns; negative for clockwise
+         * @param startY height of the first point of the helix
+         * @param endY   height of the last point of the helix
+         */
+        public Builder twirl(Vec3 center, float radius, float turns, float startY, float endY) {
+            // The index is the number of via points so far. build() shifts it past the exit clearance, if there is one.
+            this.twirls.add(new PendingTwirl(this.via.size(), new Twirl(0, center, radius, turns, startY, endY)));
             return this;
         }
 
@@ -270,6 +403,39 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
             return this;
         }
 
+        /**
+         * Sets the distance at which a steered waypoint counts as reached, in blocks. Default {@value #DEFAULT_WAYPOINT_REACH}.
+         * A smaller reach lets the head turn closer to the corner, instead of cutting it. The reach is raised to one tick of
+         * travel if it is smaller than that, so the head cannot skip a waypoint. Small reaches work best together with
+         * {@link #legStiffness(float)}.
+         */
+        public Builder waypointReach(float reach) {
+            this.waypointReach = reach;
+            return this;
+        }
+
+        /**
+         * Sets how strongly the head is held on the straight line between its current waypoints, per tick squared. Default
+         * {@value #DEFAULT_LEG_STIFFNESS}, which is off. Try 0.1 to 0.3 to keep vertical legs vertical and to make corners
+         * sharp, especially with a small {@link #waypointReach(float)}.
+         */
+        public Builder legStiffness(float stiffness) {
+            this.legStiffness = stiffness;
+            return this;
+        }
+
+        /**
+         * Caps the body length in ticks, including merges. Default {@value #DEFAULT_MAX_BODY_TICKS}, which means no cap.
+         * <p>
+         * Without a cap, each merge makes the body longer, until it spans the whole route. With a cap, a stream that is
+         * re-emitted every few ticks keeps a body of at most this many ticks, and it drains in about this many ticks after
+         * its last emit. Set this equal to {@link #length(int)} for a fixed-length body.
+         */
+        public Builder maxBodyTicks(int ticks) {
+            this.maxBodyTicks = ticks;
+            return this;
+        }
+
         public EssentiaStreamParticleOptions build() {
             Vec3 source = this.exit != null ? this.exit.anchor() : this.from;
             Vec3 destination = this.entry != null ? this.entry.anchor() : this.to;
@@ -277,8 +443,11 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
 
             List<Vec3> waypoints = new ArrayList<>();
             Optional<Vec3> launch = Optional.ofNullable(this.launchDirection);
+            // The exit clearance is the first waypoint, so twirls added after the start come one place later.
+            int offset = 0;
             if (!straight && this.exit != null) {
                 waypoints.add(this.exit.clearance());
+                offset = 1;
                 if (launch.isEmpty()) {
                     launch = Optional.of(this.exit.clearance().subtract(this.exit.anchor()));
                 }
@@ -288,8 +457,18 @@ public record EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int s
                 waypoints.add(this.entry.clearance());
             }
 
+            List<Twirl> twirlSegments = new ArrayList<>(this.twirls.size());
+            for (PendingTwirl pending : this.twirls) {
+                Twirl twirl = pending.twirl();
+                twirlSegments.add(new Twirl(pending.viaCount() + offset, twirl.center(), twirl.radius(), twirl.turns(), twirl.startY(), twirl.endY()));
+            }
+
             int streamSeed = this.seed != null ? this.seed : RandomSource.create().nextInt();
-            return new EssentiaStreamParticleOptions(source, destination, this.color, streamSeed, this.radius, this.extend, this.verticalBoost, waypoints, launch, this.length, this.speed);
+            return new EssentiaStreamParticleOptions(source, destination, this.color, streamSeed, this.radius, this.extend, this.verticalBoost, waypoints, launch, this.length, this.speed, this.waypointReach, this.legStiffness, this.maxBodyTicks, twirlSegments);
+        }
+
+        // A twirl and the number of via points before it. The index is only known once build() knows about the exit.
+        private record PendingTwirl(int viaCount, Twirl twirl) {
         }
     }
 }

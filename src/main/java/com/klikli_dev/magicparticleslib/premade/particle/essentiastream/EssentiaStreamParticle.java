@@ -80,6 +80,9 @@ public class EssentiaStreamParticle extends Particle {
     private static final double RADIUS_VARIATION_LIMIT = 0.3D;
     // Extra bounds padding for curve bulge and other drift the mesh might reach beyond its route.
     private static final double BOUNDS_MARGIN = 2.0D;
+    // A colour change settles over this many ticks, about half a second.
+    private static final double COLOR_BLEND_TICKS = 10.0D;
+    private static final int RGB_MASK = 0xFFFFFF;
     // Droplets: chance per tick while flying, and their lifetime in ticks.
     private static final float DROPLET_CHANCE = 0.5F;
     private static final int DROPLET_MIN_AGE = 20;
@@ -98,7 +101,11 @@ public class EssentiaStreamParticle extends Particle {
     private final Vec3 destination;
     private final Vec3 origin;
     private final List<EssentiaStreamRoute.Node> route;
-    private final int rgbColor;
+    // The colour the stream is heading for. It changes only through extend(), and the colour shown blends toward it.
+    private int rgbColor;
+    // The colour the stream had when its colour last changed, and the age in ticks of that change. A negative age means it has not changed.
+    private int previousColor;
+    private double colorChangeAge = -1.0D;
     private final int seed;
     private final float baseRadius;
     // Head speed in blocks per tick, and the per-axis velocity limit (the upward limit also covers the launch boost).
@@ -109,7 +116,7 @@ public class EssentiaStreamParticle extends Particle {
     // Cross-track pull back onto the current leg, per tick squared. Zero means the leg is not held.
     private final double legStiffness;
     // Cap on bodyTicks, including merges. Zero means no cap.
-    private final int maxBodyTicks;
+    private int maxBodyTicks;
     // Committed path samples, newest (head side) first.
     private final Deque<TrailSample> trail = new ArrayDeque<>();
     // Reused every frame to hold the render snapshot.
@@ -252,6 +259,56 @@ public class EssentiaStreamParticle extends Particle {
         this.lifetime += grow;
     }
 
+    /**
+     * Extends this live stream with an emit that has the same key. The body grows as for a merge, and the colour blends
+     * toward the emit's colour. The body cap follows the emit. The route and the other options are ignored, see
+     * {@link EssentiaStreamParticleOptions.Builder#key(String)}.
+     */
+    void extend(EssentiaStreamParticleOptions options) {
+        this.absorb(options.extend());
+        this.recolor(options.color());
+        this.applyCap(options.maxBodyTicks());
+    }
+
+    // Starts blending toward a new colour from the colour shown now, so the change is smooth and the stream does not jump.
+    private void recolor(int color) {
+        int target = color & RGB_MASK;
+        if (target == this.rgbColor) {
+            return;
+        }
+        this.previousColor = this.colorAt(this.age);
+        this.rgbColor = target;
+        this.colorChangeAge = this.age;
+    }
+
+    // The colour shown at this time. It is the target colour, or a blend from the previous colour while a change settles.
+    private int colorAt(double time) {
+        if (this.colorChangeAge < 0.0D) {
+            return this.rgbColor;
+        }
+        double fraction = Mth.clamp((time - this.colorChangeAge) / COLOR_BLEND_TICKS, 0.0D, 1.0D);
+        return blendColor(this.previousColor, this.rgbColor, fraction);
+    }
+
+    private static int blendColor(int from, int to, double fraction) {
+        int red = channel(from, to, 16, fraction);
+        int green = channel(from, to, 8, fraction);
+        int blue = channel(from, to, 0, fraction);
+        return (red << 16) | (green << 8) | blue;
+    }
+
+    private static int channel(int from, int to, int shift, double fraction) {
+        double start = (from >> shift) & 0xFF;
+        double end = (to >> shift) & 0xFF;
+        return Mth.clamp(Mth.floor(Mth.lerp(fraction, start, end) + 0.5D), 0, 0xFF);
+    }
+
+    // Changes the cap for later merges. A lower cap shortens the body at once, and the back end follows it as before.
+    private void applyCap(int cap) {
+        this.maxBodyTicks = cap;
+        this.bodyTicks = capBody(this.bodyTicks, cap);
+    }
+
     // The body is at most the cap. A cap of zero means there is none.
     private static double capBody(double ticks, int cap) {
         return cap > 0 ? Math.min(ticks, cap) : ticks;
@@ -279,7 +336,7 @@ public class EssentiaStreamParticle extends Particle {
         // Each ring's texture V follows its own birth time, so the texture flows continuously, including while draining.
         // The head's last step is its travel direction, which sets the tip's frame, see EssentiaStreamMeshBuilder.
         Vec3 travel = this.head.position().subtract(this.previousHead.position());
-        return EssentiaStreamMeshBuilder.build(samples, this.origin, time, back, this.rgbColor, travel);
+        return EssentiaStreamMeshBuilder.build(samples, this.origin, time, back, this.colorAt(time), travel);
     }
 
     /**
@@ -546,7 +603,7 @@ public class EssentiaStreamParticle extends Particle {
     private void spawnDroplet(Vec3 position, Vec3 velocity) {
         int age = DROPLET_MIN_AGE + this.random.nextInt(DROPLET_MAX_AGE - DROPLET_MIN_AGE + 1);
         float scale = DROPLET_MIN_SCALE + this.random.nextFloat() * DROPLET_SCALE_RANGE;
-        BubbleParticleOptions options = BubbleParticleOptions.of(this.rgbColor, scale, age);
+        BubbleParticleOptions options = BubbleParticleOptions.of(this.colorAt(this.age), scale, age);
         this.level.addParticle(options, position.x, position.y, position.z, velocity.x, velocity.y, velocity.z);
     }
 

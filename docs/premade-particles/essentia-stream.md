@@ -54,7 +54,7 @@ Constants below are per tick. The cruise speed is `speed / 20` blocks per tick.
 Each sample's radius is set when it is laid. Then it is shaped when it is drawn:
 
 - **Pulse (frozen):** the sample radius is `radius × (0.75 + 0.25 × sin((seed + birth) / 2))`, where `birth` is the tick the sample was laid. The body is a string of beads that stays where it was laid. The stream's radius also varies by about ±15% per stream.
-- **Head:** the first tick at the head is radius zero. The radius then blends up to the full body over about four ticks, so the head is short and rounded.
+- **Head:** the cap of the first tick at the head is zero, and the cap blends up to the full body over about four ticks, so the head is short and rounded. The head ring has a minimum radius of 1 mm, so the tip is closed from the first drawn tick. The tip's frame follows the direction of travel, also at a sharp turn.
 - **Tail:** the last 10 ticks of the body taper to zero with a cosine. The tail is always tapered, including at the source while the body is still growing.
 - **Ripple:** the radius varies by `±20%`, with the phase set by the sample's age in ticks, so the ripples bunch where the head was slow and stretch where it was fast.
 - **Wobble:** the centre line moves by up to 0.03 blocks per axis, at a different period per axis.
@@ -65,7 +65,7 @@ Each sample's radius is set when it is laid. Then it is shaped when it is drawn:
 
 - A stream is removed once its body has drained. Its lifetime is a safety net only (see below).
 - Spawning the same endpoints and colour while a stream is still alive merges into it: the body grows by `max(extend, 5)` ticks, and the lifetime grows by the same amount. A draining stream keeps its back end still for those ticks, so the added body drains after the rest.
-- A merge into a draining stream is only accepted while at least 3 ticks of body remain. Otherwise a new stream is created.
+- A merge into a draining stream is only accepted while at least 3 ticks of body remain. Otherwise a new stream is created. A keyed emit has no such limit, see [Extending a stream](#extending-a-stream).
 - The merged spawn's `length`, `radius` and `speed` are ignored; the existing stream keeps its own.
 - With `maxBodyTicks`, a merge grows the body only up to the cap. A draining stream holds its back end only for the room left under the cap, so its drain stays about the cap long. See [Body cap](#body-cap).
 
@@ -90,6 +90,7 @@ Each sample's radius is set when it is laid. Then it is shaped when it is drawn:
 | `legStiffness` | `float` | `0.0` | Pull back onto the line of the current leg, per tick squared. `0` is off, `0.1` to `0.3` keeps legs straight. Clamped to `0` to `1`. See [Leg stiffness](#leg-stiffness) |
 | `maxBodyTicks` | `int` | `0` | Cap on the body length in ticks, including merges. `0` is no cap. Clamped to `400`. See [Body cap](#body-cap) |
 | `twirls` | `List<Twirl>` | empty | Helices inserted into the route, each with an index, a centre, a radius, turns, and start and end heights. See [Twirls](#twirls) |
+| `key` | `Optional<String>` | empty | Identity of the stream. An emit with the same key extends the live stream, whatever its endpoints and colour. See [Extending a stream](#extending-a-stream) |
 
 Use `EssentiaStreamParticleOptions.of(from, to, color)` and its overloads `of(from, to, color, radius, extend)`, `of(from, to, color, radius, extend, length)` or `of(from, to, color, radius, extend, length, speed)` for the common cases. Use the [builder](#ports) for ports and waypoints, or construct the record directly.
 
@@ -129,7 +130,7 @@ EssentiaStreamParticleOptions options = EssentiaStreamParticleOptions.builder(0x
         .build();
 ```
 
-Builder methods: `from`, `to`, `exit`, `entry`, `via` (adds a waypoint between the exit and entry clearance points), `twirl`, `launchDirection`, `seed`, `radius`, `extend`, `verticalBoost`, `length`, `speed`, `waypointReach`, `legStiffness`, `maxBodyTicks` and `build`. A route shorter than 1.75 blocks, from the exit anchor to the entry anchor, goes straight to the destination, without the clearance points.
+Builder methods: `from`, `to`, `exit`, `entry`, `via` (adds a waypoint between the exit and entry clearance points), `twirl`, `launchDirection`, `seed`, `radius`, `extend`, `verticalBoost`, `length`, `speed`, `waypointReach`, `legStiffness`, `maxBodyTicks`, `key` and `build`. A route shorter than 1.75 blocks, from the exit anchor to the entry anchor, goes straight to the destination, without the clearance points.
 
 `EssentiaStreams.spawn(level, exitPort, entryPort, color)` is shorthand for an exit and an entry with the defaults.
 
@@ -170,6 +171,32 @@ EssentiaStreamParticleOptions options = EssentiaStreamParticleOptions.builder(0x
 ### Body cap
 
 `maxBodyTicks(int)` (default `0`, which means no cap, clamped to `400`) caps the body length in ticks, including merges. Without a cap, every merge makes the body longer until it spans the whole route. With a cap, a stream that is re-emitted every few ticks keeps a body of this many ticks, and it drains in about this many ticks after its last emit. Set it equal to `length` for a fixed-length body.
+
+## Extending a stream
+
+A continuous transfer emits every few ticks, and it may pause between cycles or change colour. Without a key, an emit merges only into a live stream with the same endpoints and colour. A colour change, or a stream that has fully drained, therefore starts a new stream, and the new stream restarts from the source.
+
+Give the stream an identity with `Builder.key(String)`. An emit with the same key extends the live stream, whatever its endpoints and colour:
+
+```java
+EssentiaStreamParticleOptions options = EssentiaStreamParticleOptions.builder(colour)
+        .from(sourcePos)
+        .to(destinationPos)
+        .key("transfer:" + pos.asLong())
+        .length(14)
+        .speed(1.0F)
+        .radius(0.1F)
+        .maxBodyTicks(30)
+        .build();
+```
+
+- **Extending:** while the stream has not fully drained, the emit extends it and does not start a new head. The body grows as for a merge, by `max(extend, 5)` ticks per emit, up to the body cap.
+- **Reviving:** a draining stream is held again by a keyed emit, so a pause shorter than its drain keeps the same stream. There is no restart, and the head stays where it arrived.
+- **Colour:** the stream blends from its current colour to the new one over 10 ticks, so the whole stream changes smoothly. Parts of the body do not keep their old colour. A stream that has arrived lays no new samples, so a per-sample blend could not reach its existing body.
+- **Cap:** the body cap follows the latest emit. Lowering it shortens the body at once.
+- **Ignored:** the route (`from`, `to`, the waypoints and the twirls), the speed, the radius, the length, the leg stiffness and the waypoint reach of an extending emit are ignored. A different route needs a different key.
+- **Restarting:** once a keyed stream has fully drained, the next emit with its key starts a new stream.
+- **Unkeyed emits** behave as before.
 
 ## Droplets
 
@@ -240,7 +267,7 @@ serverLevel.sendParticles(options, from.x, from.y, from.z, 1, 0.0D, 0.0D, 0.0D, 
 - `extend` no longer holds a static tube. It sets the body length at creation (`max(length, extend)`), and merges add to the body.
 - The default `radius` is `0.15`, and the default `speed` is `1.25` blocks per second (it was `0.12` and `6.0`).
 - `verticalBoost` is in blocks per second and is an initial velocity. The earlier decaying hop is gone.
-- `waypointReach`, `legStiffness`, `maxBodyTicks` and `twirls` are new. Their defaults keep the earlier behaviour, and the 11-argument `EssentiaStreamParticleOptions` constructor still works and uses them. The network format has the new fields, so the client and the server need the same version of this library.
+- `waypointReach`, `legStiffness`, `maxBodyTicks`, `twirls` and `key` are new. Their defaults keep the earlier behaviour, and the 11-argument `EssentiaStreamParticleOptions` constructor still works and uses them. The network format has the new fields, so the client and the server need the same version of this library.
 
 ## Command usage
 

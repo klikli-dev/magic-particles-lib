@@ -51,6 +51,8 @@ import java.util.Optional;
  * @param maxBodyTicks    cap on the body length in ticks, including merges. 0 means no cap. With a cap, a continuously
  *                        re-emitted stream keeps a body of this many ticks, and its drain after the last emit is this long
  * @param twirls          helical segments inserted into the route, see {@link Twirl}
+ * @param key             identity of the stream, for extending it: an emit with the same key extends the live stream with this
+ *                        key instead of starting a new one. Empty means the stream is not keyed. See {@link Builder#key(String)}
  */
 public record EssentiaStreamParticleOptions(
         Vec3 from,
@@ -67,7 +69,8 @@ public record EssentiaStreamParticleOptions(
         float waypointReach,
         float legStiffness,
         int maxBodyTicks,
-        List<Twirl> twirls
+        List<Twirl> twirls,
+        Optional<String> key
 ) implements ParticleOptions {
     public static final float DEFAULT_RADIUS = 0.15F;
     public static final int DEFAULT_EXTEND = 0;
@@ -137,6 +140,7 @@ public record EssentiaStreamParticleOptions(
         legStiffness = Float.isNaN(legStiffness) ? DEFAULT_LEG_STIFFNESS : Mth.clamp(legStiffness, 0.0F, MAX_LEG_STIFFNESS);
         maxBodyTicks = Mth.clamp(maxBodyTicks, 0, MAX_LENGTH);
         twirls = twirls == null ? List.of() : List.copyOf(twirls);
+        key = key == null ? Optional.empty() : key;
     }
 
     /**
@@ -144,7 +148,7 @@ public record EssentiaStreamParticleOptions(
      * It uses the defaults for those, so the stream behaves as it did.
      */
     public EssentiaStreamParticleOptions(Vec3 from, Vec3 to, int color, int seed, float radius, int extend, float verticalBoost, List<Vec3> waypoints, Optional<Vec3> launchDirection, int length, float speed) {
-        this(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed, DEFAULT_WAYPOINT_REACH, DEFAULT_LEG_STIFFNESS, DEFAULT_MAX_BODY_TICKS, List.of());
+        this(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed, DEFAULT_WAYPOINT_REACH, DEFAULT_LEG_STIFFNESS, DEFAULT_MAX_BODY_TICKS, List.of(), Optional.empty());
     }
 
     private static final Codec<Twirl> TWIRL_CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -171,7 +175,8 @@ public record EssentiaStreamParticleOptions(
             Codec.FLOAT.optionalFieldOf("waypointReach", DEFAULT_WAYPOINT_REACH).forGetter(EssentiaStreamParticleOptions::waypointReach),
             Codec.FLOAT.optionalFieldOf("legStiffness", DEFAULT_LEG_STIFFNESS).forGetter(EssentiaStreamParticleOptions::legStiffness),
             Codec.INT.optionalFieldOf("maxBodyTicks", DEFAULT_MAX_BODY_TICKS).forGetter(EssentiaStreamParticleOptions::maxBodyTicks),
-            TWIRL_CODEC.listOf().optionalFieldOf("twirls", List.of()).forGetter(EssentiaStreamParticleOptions::twirls)
+            TWIRL_CODEC.listOf().optionalFieldOf("twirls", List.of()).forGetter(EssentiaStreamParticleOptions::twirls),
+            Codec.STRING.optionalFieldOf("key").forGetter(EssentiaStreamParticleOptions::key)
     ).apply(instance, EssentiaStreamParticleOptions::new));
 
     // The record has more fields than StreamCodec.composite supports, so the network format is written by hand.
@@ -251,6 +256,8 @@ public record EssentiaStreamParticleOptions(
             ByteBufCodecs.FLOAT.encode(buf, twirl.startY());
             ByteBufCodecs.FLOAT.encode(buf, twirl.endY());
         }
+        buf.writeBoolean(value.key().isPresent());
+        value.key().ifPresent(buf::writeUtf);
     }
 
     private static EssentiaStreamParticleOptions decode(RegistryFriendlyByteBuf buf) {
@@ -283,7 +290,8 @@ public record EssentiaStreamParticleOptions(
             float endY = ByteBufCodecs.FLOAT.decode(buf);
             twirls.add(new Twirl(twirlIndex, center, twirlRadius, turns, startY, endY));
         }
-        return new EssentiaStreamParticleOptions(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed, waypointReach, legStiffness, maxBodyTicks, twirls);
+        Optional<String> key = buf.readBoolean() ? Optional.of(buf.readUtf()) : Optional.empty();
+        return new EssentiaStreamParticleOptions(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed, waypointReach, legStiffness, maxBodyTicks, twirls, key);
     }
 
     /**
@@ -316,6 +324,7 @@ public record EssentiaStreamParticleOptions(
         private float waypointReach = DEFAULT_WAYPOINT_REACH;
         private float legStiffness = DEFAULT_LEG_STIFFNESS;
         private int maxBodyTicks = DEFAULT_MAX_BODY_TICKS;
+        private String key;
 
         private Builder(int color) {
             this.color = color;
@@ -436,6 +445,25 @@ public record EssentiaStreamParticleOptions(
             return this;
         }
 
+        /**
+         * Gives the stream an identity, so that later emits can extend it instead of starting a new one.
+         * <p>
+         * An emit whose key matches a live stream extends that stream, for as long as it has not fully drained. That includes a
+         * draining stream, whose back end is held again, so a short pause does not restart it. The emit does not start a new
+         * head. A stream is found by its key alone: endpoints and colour do not have to match.
+         * <p>
+         * An extending emit updates these fields of the live stream: the colour (blended in over about half a second, see
+         * {@link EssentiaStreamParticle}), the body cap ({@link #maxBodyTicks(int)}), and the body growth from {@code extend}.
+         * Everything else is ignored: the route, the speed, the radius, the length, the steering and the twirls. A different
+         * route needs a different key. Unkeyed emits behave as before.
+         *
+         * @param key the identity, or {@code null} for an unkeyed stream
+         */
+        public Builder key(String key) {
+            this.key = key;
+            return this;
+        }
+
         public EssentiaStreamParticleOptions build() {
             Vec3 source = this.exit != null ? this.exit.anchor() : this.from;
             Vec3 destination = this.entry != null ? this.entry.anchor() : this.to;
@@ -464,7 +492,7 @@ public record EssentiaStreamParticleOptions(
             }
 
             int streamSeed = this.seed != null ? this.seed : RandomSource.create().nextInt();
-            return new EssentiaStreamParticleOptions(source, destination, this.color, streamSeed, this.radius, this.extend, this.verticalBoost, waypoints, launch, this.length, this.speed, this.waypointReach, this.legStiffness, this.maxBodyTicks, twirlSegments);
+            return new EssentiaStreamParticleOptions(source, destination, this.color, streamSeed, this.radius, this.extend, this.verticalBoost, waypoints, launch, this.length, this.speed, this.waypointReach, this.legStiffness, this.maxBodyTicks, twirlSegments, Optional.ofNullable(this.key));
         }
 
         // A twirl and the number of via points before it. The index is only known once build() knows about the exit.

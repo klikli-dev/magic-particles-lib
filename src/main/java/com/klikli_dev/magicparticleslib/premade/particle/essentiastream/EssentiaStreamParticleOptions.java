@@ -46,7 +46,7 @@ import java.util.Optional;
  * @param length          body length in ticks of travel: the body is the path the head flew in the last {@code length} ticks
  * @param speed           head speed in blocks per second. The steering and the launch scale with it
  * @param waypointReach   distance in blocks at which a steered waypoint counts as reached. Smaller values turn corners more
- *                        tightly. The reach is never below what one tick of travel needs, so the head cannot skip a waypoint
+ *                        tightly. The reach is never below two ticks of diagonal travel ({@code 2 * (speed / 20) * sqrt(3)}, about 0.2165 blocks at the default speed), so the head cannot skip a waypoint
  * @param legStiffness    how strongly the head is held on the straight line of its current leg, per tick squared. 0 disables
  *                        it. Values around 0.1 to 0.3 keep legs straight, and they are what makes small reaches clean
  * @param maxBodyTicks    cap on the body length in ticks, including merges. 0 means no cap. With a cap, a continuously
@@ -92,7 +92,7 @@ public record EssentiaStreamParticleOptions(
     // Slowest is syrupy but still moves; fastest is a fast streak that the sampling and steering still handle.
     public static final float MIN_SPEED = 0.25F;
     public static final float MAX_SPEED = 20.0F;
-    // The reach used before waypointReach existed. Reaches below one tick of travel are raised to that, so the head cannot skip one.
+    // The reach used before waypointReach existed. Reaches below two ticks of diagonal travel are raised to that, so the head cannot skip one.
     public static final float DEFAULT_WAYPOINT_REACH = 0.4F;
     public static final float MIN_WAYPOINT_REACH = 0.01F;
     public static final float MAX_WAYPOINT_REACH = 4.0F;
@@ -458,8 +458,9 @@ public record EssentiaStreamParticleOptions(
 
         /**
          * Sets the distance at which a steered waypoint counts as reached, in blocks. Default {@value #DEFAULT_WAYPOINT_REACH}.
-         * A smaller reach lets the head turn closer to the corner, instead of cutting it. The reach is raised to one tick of
-         * travel if it is smaller than that, so the head cannot skip a waypoint. Small reaches work best together with
+         * A smaller reach lets the head turn closer to the corner, instead of cutting it. The reach is raised to two ticks of
+         * diagonal travel ({@code 2 * (speed / 20) * sqrt(3)}, about 0.2165 blocks at the default speed) if it is smaller than that,
+         * so the head cannot skip a waypoint. Small reaches work best together with
          * {@link #legStiffness(float)}.
          */
         public Builder waypointReach(float reach) {

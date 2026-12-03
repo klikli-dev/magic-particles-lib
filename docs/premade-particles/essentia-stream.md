@@ -146,7 +146,7 @@ By default the head steers toward each waypoint and switches to the next one whe
 
 ### Waypoint reach
 
-`waypointReach(float)` (default `0.4`, clamped to `0.01` to `4`) sets how close the head has to get to a steered waypoint before it turns for the next one. A smaller reach lets it turn closer to the corner, instead of cutting it. The reach is never below one tick of travel (about 0.11 blocks at the default speed), so the head cannot skip a waypoint.
+`waypointReach(float)` (default `0.4`, clamped to `0.01` to `4`) sets how close the head has to get to a steered waypoint before it turns for the next one. A smaller reach lets it turn closer to the corner, instead of cutting it. The reach is never below two ticks of diagonal travel (`2 × (speed / 20) × √3`, about 0.2165 blocks at the default speed), so the head cannot skip a waypoint.
 
 On its own, a small reach still lets the head drift sideways on a long vertical leg, because the steering corrects that only weakly. Pair it with a leg stiffness.
 

@@ -114,7 +114,7 @@ public class EssentiaStreamParticle extends Particle {
     // Head speed in blocks per tick, and the per-axis velocity limit (the upward limit also covers the launch boost).
     private final double cruiseSpeed;
     private final double verticalLimit;
-    // Distance at which a steered waypoint counts as reached, before the one-tick floor is applied.
+    // Distance at which a steered waypoint counts as reached, before the two-tick diagonal-travel floor is applied.
     private final double waypointReach;
     // Cross-track pull back onto the current leg, per tick squared. Zero means the leg is not held.
     private final double legStiffness;

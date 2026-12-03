@@ -18,6 +18,8 @@ import java.util.Map;
 public class EssentiaStreamParticleProvider implements ParticleProvider<EssentiaStreamParticleOptions> {
     // Live streams, keyed by their floored endpoints and colour. Repeated spawns that match a live stream extend it.
     private static final Map<MergeKey, EssentiaStreamParticle> LIVE_STREAMS = new HashMap<>();
+    // Live streams with a caller key. An emit with the same key extends the stream, whatever its endpoints and colour.
+    private static final Map<String, EssentiaStreamParticle> KEYED_STREAMS = new HashMap<>();
     // The level the map belongs to. It is held weakly, and the map is cleared when a different level is used.
     private static WeakReference<ClientLevel> mergeLevel = new WeakReference<>(null);
 
@@ -25,6 +27,21 @@ public class EssentiaStreamParticleProvider implements ParticleProvider<Essentia
     public @Nullable Particle createParticle(EssentiaStreamParticleOptions options, ClientLevel level, double x, double y, double z, double xAux, double yAux, double zAux, RandomSource random) {
         resetIfLevelChanged(level);
         LIVE_STREAMS.values().removeIf(stream -> !stream.isAlive());
+        KEYED_STREAMS.values().removeIf(stream -> !stream.isAlive());
+
+        if (options.key().isPresent()) {
+            String key = options.key().get();
+            EssentiaStreamParticle keyed = KEYED_STREAMS.get(key);
+            if (keyed != null && keyed.isAlive()) {
+                // Returning null tells the particle engine that nothing new was added. The stream also takes a draining stream back.
+                keyed.extend(options);
+                return null;
+            }
+
+            EssentiaStreamParticle stream = new EssentiaStreamParticle(level, options);
+            KEYED_STREAMS.put(key, stream);
+            return stream;
+        }
 
         MergeKey key = MergeKey.of(options);
         EssentiaStreamParticle existing = LIVE_STREAMS.get(key);
@@ -45,11 +62,13 @@ public class EssentiaStreamParticleProvider implements ParticleProvider<Essentia
      */
     public static void clearLiveStreams() {
         LIVE_STREAMS.clear();
+        KEYED_STREAMS.clear();
     }
 
     private static void resetIfLevelChanged(ClientLevel level) {
         if (mergeLevel.get() != level) {
             LIVE_STREAMS.clear();
+            KEYED_STREAMS.clear();
             mergeLevel = new WeakReference<>(level);
         }
     }

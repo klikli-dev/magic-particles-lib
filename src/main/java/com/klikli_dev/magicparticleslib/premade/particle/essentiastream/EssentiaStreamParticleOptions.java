@@ -9,6 +9,7 @@ import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import io.netty.handler.codec.DecoderException;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -104,6 +105,10 @@ public record EssentiaStreamParticleOptions(
     public static final int TICKS_PER_SECOND = 20;
     // Routes shorter than this go straight to the target, without the port clearance points.
     public static final double SHORT_ROUTE_DISTANCE = 1.75D;
+    public static final int MAX_WAYPOINTS = 512;
+    public static final int MAX_TWIRLS = 64;
+    private static final int VEC3_WIRE_BYTES = Double.BYTES * 3;
+    private static final int MIN_TWIRL_WIRE_BYTES = 1 + VEC3_WIRE_BYTES + Float.BYTES * 4;
     private static final int RGB_MASK = 0xFFFFFF;
 
     /**
@@ -141,14 +146,14 @@ public record EssentiaStreamParticleOptions(
         radius = Math.max(0.0F, Float.isNaN(radius) ? 0.0F : radius);
         extend = Math.max(0, extend);
         verticalBoost = Float.isNaN(verticalBoost) ? 0.0F : Mth.clamp(verticalBoost, -MAX_SPEED, MAX_SPEED);
-        waypoints = waypoints == null ? List.of() : List.copyOf(waypoints);
+        waypoints = clampList(waypoints, MAX_WAYPOINTS);
         launchDirection = launchDirection == null ? Optional.empty() : launchDirection;
         length = Mth.clamp(length, MIN_LENGTH, MAX_LENGTH);
         speed = Float.isNaN(speed) ? DEFAULT_SPEED : Mth.clamp(speed, MIN_SPEED, MAX_SPEED);
         waypointReach = Float.isNaN(waypointReach) ? DEFAULT_WAYPOINT_REACH : Mth.clamp(waypointReach, MIN_WAYPOINT_REACH, MAX_WAYPOINT_REACH);
         legStiffness = Float.isNaN(legStiffness) ? DEFAULT_LEG_STIFFNESS : Mth.clamp(legStiffness, 0.0F, MAX_LEG_STIFFNESS);
         maxBodyTicks = Mth.clamp(maxBodyTicks, 0, MAX_LENGTH);
-        twirls = twirls == null ? List.of() : List.copyOf(twirls);
+        twirls = clampList(twirls, MAX_TWIRLS);
         key = key == null ? Optional.empty() : key;
         cornerRadius = Float.isNaN(cornerRadius) ? 0.0F : Mth.clamp(cornerRadius, 0.0F, MAX_CORNER_RADIUS);
     }
@@ -308,7 +313,7 @@ public record EssentiaStreamParticleOptions(
         float radius = ByteBufCodecs.FLOAT.decode(buf);
         int extend = ByteBufCodecs.VAR_INT.decode(buf);
         float verticalBoost = ByteBufCodecs.FLOAT.decode(buf);
-        int waypointCount = buf.readVarInt();
+        int waypointCount = readBoundedCount(buf, MAX_WAYPOINTS, VEC3_WIRE_BYTES, "waypoints");
         List<Vec3> waypoints = new ArrayList<>(waypointCount);
         for (int index = 0; index < waypointCount; index++) {
             waypoints.add(Vec3.STREAM_CODEC.decode(buf));
@@ -319,7 +324,7 @@ public record EssentiaStreamParticleOptions(
         float waypointReach = ByteBufCodecs.FLOAT.decode(buf);
         float legStiffness = ByteBufCodecs.FLOAT.decode(buf);
         int maxBodyTicks = ByteBufCodecs.VAR_INT.decode(buf);
-        int twirlCount = buf.readVarInt();
+        int twirlCount = readBoundedCount(buf, MAX_TWIRLS, MIN_TWIRL_WIRE_BYTES, "twirls");
         List<Twirl> twirls = new ArrayList<>(twirlCount);
         for (int index = 0; index < twirlCount; index++) {
             int twirlIndex = ByteBufCodecs.VAR_INT.decode(buf);
@@ -334,6 +339,25 @@ public record EssentiaStreamParticleOptions(
         float cornerRadius = ByteBufCodecs.FLOAT.decode(buf);
         boolean anchorTail = buf.readBoolean();
         return new EssentiaStreamParticleOptions(from, to, color, seed, radius, extend, verticalBoost, waypoints, launchDirection, length, speed, waypointReach, legStiffness, maxBodyTicks, twirls, key, cornerRadius, anchorTail);
+    }
+
+    private static <T> List<T> clampList(List<T> list, int maxSize) {
+        if (list == null) {
+            return List.of();
+        }
+        return list.size() > maxSize ? List.copyOf(list.subList(0, maxSize)) : List.copyOf(list);
+    }
+
+    private static int readBoundedCount(RegistryFriendlyByteBuf buf, int maxCount, int minBytesPerElement, String name) {
+        int count = buf.readVarInt();
+        if (count < 0 || count > maxCount) {
+            throw new DecoderException("Invalid " + name + " count " + count + " (max " + maxCount + ")");
+        }
+        int maxAffordable = buf.readableBytes() / minBytesPerElement;
+        if (count > maxAffordable) {
+            throw new DecoderException(name + " count " + count + " exceeds readable buffer bytes (" + buf.readableBytes() + ")");
+        }
+        return count;
     }
 
     /**

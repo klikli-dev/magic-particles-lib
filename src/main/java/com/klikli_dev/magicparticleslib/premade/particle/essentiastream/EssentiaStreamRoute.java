@@ -25,6 +25,8 @@ final class EssentiaStreamRoute {
     static final float MIN_TWIRL_RADIUS = 0.01F;
     static final float MAX_TWIRL_RADIUS = 4.0F;
     static final float MAX_TWIRL_TURNS = 16.0F;
+    // Aggregate cap on expanded nodes (waypoints + helices + corners), so dense routes stay bounded.
+    static final int MAX_ROUTE_NODES = 32_768;
     // Corners whose legs are this close to straight, or to doubling back, are not rounded.
     private static final double CORNER_EPSILON = 1.0E-3D;
     // Lengths below this are treated as zero when a corner is measured.
@@ -59,15 +61,21 @@ final class EssentiaStreamRoute {
         List<EssentiaStreamParticleOptions.Twirl> sorted = new ArrayList<>(twirls);
         // A stable sort keeps the call order of twirls that share an index.
         sorted.sort(Comparator.comparingInt(EssentiaStreamParticleOptions.Twirl::index));
+        int exactBudget = Math.max(0, MAX_ROUTE_NODES - (waypoints.size() + 2));
+        int remainingExactBudget = exactBudget;
+        double helixSpacing = helixSpacing(sorted, waypoints.size(), exactBudget);
         int next = 0;
         // The last point of the route that is a waypoint or a helix end, not an arc point.
         Vec3 anchor = from;
         for (int index = 0; index <= waypoints.size(); index++) {
             boolean twirlHere = false;
             while (next < sorted.size() && sorted.get(next).index() == index) {
-                addHelix(nodes, sorted.get(next), anchor);
-                anchor = nodes.get(nodes.size() - 1).point();
-                twirlHere = true;
+                int added = addHelix(nodes, sorted.get(next), anchor, helixSpacing, remainingExactBudget);
+                if (added > 0) {
+                    remainingExactBudget -= added;
+                    anchor = nodes.getLast().point();
+                    twirlHere = true;
+                }
                 next++;
             }
             if (index == waypoints.size()) {
@@ -75,7 +83,7 @@ final class EssentiaStreamRoute {
             }
 
             Vec3 point = waypoints.get(index);
-            if (cornerRadius > 0.0D && !twirlHere) {
+            if (cornerRadius > 0.0D && !twirlHere && remainingExactBudget >= 2) {
                 Vec3 after = index + 1 < waypoints.size() ? waypoints.get(index + 1) : to;
                 EssentiaStreamParticleOptions.Twirl startingTwirl = firstTwirlAt(sorted, index + 1);
                 if (startingTwirl != null) {
@@ -84,7 +92,7 @@ final class EssentiaStreamRoute {
                 }
                 Corner corner = Corner.of(anchor, point, after, cornerRadius);
                 if (corner != null) {
-                    addCorner(nodes, corner);
+                    remainingExactBudget -= addCorner(nodes, corner, remainingExactBudget);
                     anchor = point;
                     continue;
                 }
@@ -94,6 +102,21 @@ final class EssentiaStreamRoute {
         }
         nodes.add(new Node(to, false));
         return List.copyOf(nodes);
+    }
+
+    private static double helixSpacing(List<EssentiaStreamParticleOptions.Twirl> sorted, int waypointCount, int exactBudget) {
+        double totalCircumference = 0.0D;
+        int activeTwirls = 0;
+        for (EssentiaStreamParticleOptions.Twirl twirl : sorted) {
+            if (twirl.index() <= waypointCount && twirl.turns() != 0.0F) {
+                totalCircumference += 2.0D * Math.PI * twirl.radius() * Math.abs(twirl.turns());
+                activeTwirls++;
+            }
+        }
+        if (activeTwirls == 0) {
+            return TWIRL_POINT_SPACING;
+        }
+        return Math.max(TWIRL_POINT_SPACING, totalCircumference / Math.max(1, exactBudget - activeTwirls));
     }
 
     private static EssentiaStreamParticleOptions.Twirl firstTwirlAt(List<EssentiaStreamParticleOptions.Twirl> sorted, int index) {
@@ -116,19 +139,20 @@ final class EssentiaStreamRoute {
         );
     }
 
-    private static void addCorner(List<Node> nodes, Corner corner) {
+    private static int addCorner(List<Node> nodes, Corner corner, int maxExtraNodes) {
         nodes.add(new Node(corner.start(), false));
-        int steps = Math.max(2, (int) Math.ceil(corner.radius() * corner.sweep() / TWIRL_POINT_SPACING));
+        int steps = Math.min(Math.max(2, (int) Math.ceil(corner.radius() * corner.sweep() / TWIRL_POINT_SPACING)), maxExtraNodes);
         for (int step = 1; step < steps; step++) {
             double angle = corner.sweep() * step / steps;
             nodes.add(new Node(corner.pointAt(angle), true));
         }
         nodes.add(new Node(corner.end(), true));
+        return steps;
     }
 
-    private static void addHelix(List<Node> nodes, EssentiaStreamParticleOptions.Twirl twirl, Vec3 previous) {
-        if (twirl.turns() == 0.0F) {
-            return;
+    private static int addHelix(List<Node> nodes, EssentiaStreamParticleOptions.Twirl twirl, Vec3 previous, double spacing, int maxNodes) {
+        if (twirl.turns() == 0.0F || maxNodes < 3) {
+            return 0;
         }
         Vec3 centre = twirl.center();
         double direction = Math.signum(twirl.turns());
@@ -136,7 +160,7 @@ final class EssentiaStreamRoute {
 
         double turns = twirl.turns();
         double circumference = 2.0D * Math.PI * twirl.radius() * Math.abs(turns);
-        int steps = Math.max(2, (int) Math.ceil(circumference / TWIRL_POINT_SPACING));
+        int steps = Math.min(Math.max(2, (int) Math.ceil(circumference / spacing)), maxNodes - 1);
         for (int step = 0; step <= steps; step++) {
             double fraction = (double) step / steps;
             double angle = startAngle + direction * 2.0D * Math.PI * Math.abs(turns) * fraction;
@@ -148,6 +172,7 @@ final class EssentiaStreamRoute {
             );
             nodes.add(new Node(point, true));
         }
+        return steps + 1;
     }
 
     // The helix starts at the point of the circle where a straight line from the previous point touches it, in the direction

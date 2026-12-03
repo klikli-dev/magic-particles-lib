@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [release/v26.1.2-1.10.0] - 2026-12-03
+### :sparkles: New Features
+- [`a6bb0a5`](https://github.com/klikli-dev/magic-particles-lib/commit/a6bb0a5ef05e32e84a171e637ea03852e093e42a) - **essentia-stream**: waypoint reach, leg stiffness, body cap and twirls *(PR [#15](https://github.com/klikli-dev/magic-particles-lib/pull/15) by [@klikli-dev](https://github.com/klikli-dev))*
+
+
 ## [release/v26.1.2-1.9.0] - 2026-11-25
 ### :sparkles: New Features
 - [`bd20f5e`](https://github.com/klikli-dev/magic-particles-lib/commit/bd20f5ea3e2247a127f19d5ae794554536499fdf) - essentia stream *(PR [#14](https://github.com/klikli-dev/magic-particles-lib/pull/14) by [@klikli-dev](https://github.com/klikli-dev))*
@@ -62,3 +67,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [release/v26.1.2-1.7.0]: https://github.com/klikli-dev/magic-particles-lib/compare/release/v26.1.2-1.5.1...release/v26.1.2-1.7.0
 [release/v26.1.2-1.8.0]: https://github.com/klikli-dev/magic-particles-lib/compare/release/v26.1.2-1.7.0...release/v26.1.2-1.8.0
 [release/v26.1.2-1.9.0]: https://github.com/klikli-dev/magic-particles-lib/compare/release/v26.1.2-1.8.0...release/v26.1.2-1.9.0
+[release/v26.1.2-1.10.0]: https://github.com/klikli-dev/magic-particles-lib/compare/release/v26.1.2-1.9.0...release/v26.1.2-1.10.0

@@ -124,6 +124,8 @@ public class EssentiaStreamParticle extends Particle {
     private final Deque<TrailSample> trail = new ArrayDeque<>();
     // Reused every frame to hold the render snapshot.
     private final ArrayList<TrailSample> snapshotBuffer = new ArrayList<>();
+    // Piecewise path walked along exact route nodes during the current tick; empty on steered ticks.
+    private final ArrayList<TickPoint> headTickPath = new ArrayList<>();
     private TrailSample head;
     private TrailSample previousHead;
     // Arc length at which the next sample is laid.
@@ -219,6 +221,7 @@ public class EssentiaStreamParticle extends Particle {
         this.age++;
         this.previousHead = this.head;
         this.previousCutTime = this.cutTime;
+        this.headTickPath.clear();
         boolean wasArrived = this.arrived;
         if (!wasArrived) {
             this.flyTowardsDestination();
@@ -373,7 +376,7 @@ public class EssentiaStreamParticle extends Particle {
         double back = Mth.lerp(partialTickTime, this.previousCutTime, this.cutTime);
         // Each ring's texture V follows its own birth time, so the texture flows continuously, including while draining.
         // The head's last step is its travel direction, which sets the tip's frame, see EssentiaStreamMeshBuilder.
-        Vec3 travel = this.head.position().subtract(this.previousHead.position());
+        Vec3 travel = this.headTravel(partialTickTime);
         return EssentiaStreamMeshBuilder.build(samples, this.origin, time, back, this.colorAt(time), travel);
     }
 
@@ -429,13 +432,46 @@ public class EssentiaStreamParticle extends Particle {
 
     // The live front is interpolated between the last two ticks, so its birth is too. That keeps its texture V continuous across ticks.
     private TrailSample liveFront(float partialTickTime) {
+        if (this.headTickPath.size() < 2) {
+            return new TrailSample(
+                    Mth.lerp(partialTickTime, this.previousHead.position(), this.head.position()),
+                    Mth.lerp(partialTickTime, this.previousHead.arc(), this.head.arc()),
+                    Mth.lerp(partialTickTime, this.previousHead.birth(), this.head.birth()),
+                    this.head.base(),
+                    this.head.radius()
+            );
+        }
+        double targetBirth = Mth.lerp(partialTickTime, this.previousHead.birth(), this.head.birth());
+        int segmentEnd = this.findHeadSegment(targetBirth);
+        TickPoint start = this.headTickPath.get(segmentEnd - 1);
+        TickPoint end = this.headTickPath.get(segmentEnd);
+        double span = end.birth() - start.birth();
+        double fraction = span > 0.0D ? Mth.clamp((targetBirth - start.birth()) / span, 0.0D, 1.0D) : 1.0D;
         return new TrailSample(
-                Mth.lerp(partialTickTime, this.previousHead.position(), this.head.position()),
-                Mth.lerp(partialTickTime, this.previousHead.arc(), this.head.arc()),
-                Mth.lerp(partialTickTime, this.previousHead.birth(), this.head.birth()),
+                Mth.lerp(fraction, start.position(), end.position()),
+                Mth.lerp(fraction, start.arc(), end.arc()),
+                targetBirth,
                 this.head.base(),
                 this.head.radius()
         );
+    }
+
+    private Vec3 headTravel(float partialTickTime) {
+        if (this.headTickPath.size() < 2) {
+            return this.head.position().subtract(this.previousHead.position());
+        }
+        double targetBirth = Mth.lerp(partialTickTime, this.previousHead.birth(), this.head.birth());
+        int segmentEnd = this.findHeadSegment(targetBirth);
+        return this.headTickPath.get(segmentEnd).position().subtract(this.headTickPath.get(segmentEnd - 1).position());
+    }
+
+    private int findHeadSegment(double targetBirth) {
+        for (int index = 1; index < this.headTickPath.size() - 1; index++) {
+            if (this.headTickPath.get(index).birth() >= targetBirth) {
+                return index;
+            }
+        }
+        return this.headTickPath.size() - 1;
     }
 
     private double remainingBodyTicks() {
@@ -495,23 +531,36 @@ public class EssentiaStreamParticle extends Particle {
     private void followRoute() {
         Vec3 before = this.head.position();
         Vec3 position = before;
+        List<Vec3> path = new ArrayList<>();
+        path.add(before);
+        double totalDistance = 0.0D;
         double remaining = this.cruiseSpeed;
         int lastIndex = this.route.size() - 1;
         while (remaining > 0.0D && this.routeIndex < lastIndex && this.route.get(this.routeIndex).exact()) {
             Vec3 target = this.route.get(this.routeIndex).point();
             double distance = position.distanceTo(target);
             if (distance <= remaining) {
+                if (distance > 0.0D) {
+                    path.add(target);
+                    totalDistance += distance;
+                }
                 position = target;
                 remaining -= distance;
                 this.routeIndex++;
             } else {
                 position = position.add(target.subtract(position).normalize().scale(remaining));
+                path.add(position);
+                totalDistance += remaining;
                 remaining = 0.0D;
             }
         }
         // The velocity is the step just taken, so the steering that follows starts from the head's real motion.
         this.velocity = position.subtract(before);
-        this.moveHead(position);
+        if (path.size() <= 2) {
+            this.moveHead(position);
+        } else {
+            this.moveHead(path, totalDistance);
+        }
     }
 
     // The acceleration that pulls the head back onto the line from legStart to target, per tick squared.
@@ -552,6 +601,47 @@ public class EssentiaStreamParticle extends Particle {
             this.trail.addFirst(this.sampleAt(committed, this.nextCommitArc, birth));
             this.nextCommitArc += TRAIL_POINT_SPACING;
         }
+    }
+
+    // Multi-segment version of moveHead for exact route traversal, so fast helices lay trail samples along every walked segment.
+    private void moveHead(List<Vec3> path, double totalDistance) {
+        TrailSample start = this.head;
+        double startArc = start.arc();
+        double startBirth = this.age - 1;
+        this.headTickPath.clear();
+        this.headTickPath.add(new TickPoint(start.position(), startArc, startBirth));
+
+        Vec3 previous = start.position();
+        double previousArc = startArc;
+        double previousBirth = startBirth;
+        double walked = 0.0D;
+
+        for (int index = 1; index < path.size(); index++) {
+            Vec3 current = path.get(index);
+            double segmentLength = previous.distanceTo(current);
+            if (segmentLength <= 0.0D) {
+                continue;
+            }
+            walked += segmentLength;
+            double currentArc = startArc + walked;
+            double currentBirth = index == path.size() - 1 ? this.age : startBirth + walked / totalDistance;
+            this.headTickPath.add(new TickPoint(current, currentArc, currentBirth));
+
+            while (this.nextCommitArc <= currentArc) {
+                double fraction = (this.nextCommitArc - previousArc) / segmentLength;
+                Vec3 committed = Mth.lerp(fraction, previous, current);
+                double birth = Mth.lerp(fraction, previousBirth, currentBirth);
+                this.trail.addFirst(this.sampleAt(committed, this.nextCommitArc, birth));
+                this.nextCommitArc += TRAIL_POINT_SPACING;
+            }
+
+            previous = current;
+            previousArc = currentArc;
+            previousBirth = currentBirth;
+        }
+
+        this.head = this.sampleAt(previous, previousArc, this.age);
+        this.syncPosition();
     }
 
     // A sample at this position, laid at this arc and birth time. Its radius is frozen now: the pulse, times the thinning on the final leg.
@@ -720,5 +810,8 @@ public class EssentiaStreamParticle extends Particle {
      * @param radius   the radius of the sample: the pulse times the base at the time it was laid
      */
     record TrailSample(Vec3 position, double arc, double birth, float base, float radius) {
+    }
+
+    private record TickPoint(Vec3 position, double arc, double birth) {
     }
 }

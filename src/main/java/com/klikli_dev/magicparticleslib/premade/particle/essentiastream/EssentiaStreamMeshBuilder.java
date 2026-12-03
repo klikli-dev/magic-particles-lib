@@ -33,6 +33,16 @@ import java.util.List;
 final class EssentiaStreamMeshBuilder {
     // Eight sides is round enough for a liquid tube at this size while keeping the vertex count low.
     private static final int TUBE_SEGMENTS = 8;
+    // The head ring is never zero. The sweep skips faces whose ring edges have zero length, so a zero-radius head drops the
+    // faces of the whole tip and leaves it open. One millimetre keeps the faces, and the tip still reads as a point.
+    private static final float TIP_RADIUS = 0.001F;
+    // Every ring is at least this wide (10 micrometres). The sweep drops faces between rings whose edges are shorter than about
+    // 1e-6 blocks, so a taper that gets smaller than that would leave a hole, one ring in from either end.
+    private static final float RING_FLOOR = 1.0E-5F;
+    // A travel vector shorter than this (squared) is treated as no travel.
+    private static final double TRAVEL_EPSILON = 1.0E-12D;
+    // The tip's neighbour counts as agreeing with the travel when it points backward at least this well (cosine of 60 degrees).
+    private static final double TIP_AGREEMENT = 0.5D;
     private static final Contour2D TUBE_CONTOUR = Contour2D.circle(1.0D, TUBE_SEGMENTS);
     // Texture V per tick since the sample was laid.
     static final double TEXTURE_REPEATS_PER_TICK = 0.075D;
@@ -63,30 +73,64 @@ final class EssentiaStreamMeshBuilder {
      * Positions are relative to origin, so the float vertices stay small; the caller translates the pose by origin - camera.
      * {@code time} is the stream's age in ticks including the partial tick, and {@code back} is the birth time of the back end.
      */
-    static ExtrusionMesh build(List<EssentiaStreamParticle.TrailSample> samples, Vec3 origin, double time, double back, int rgbColor) {
-        ArrayList<PathPoint> points = new ArrayList<>(samples.size());
-        for (EssentiaStreamParticle.TrailSample sample : samples) {
+    static ExtrusionMesh build(List<EssentiaStreamParticle.TrailSample> samples, Vec3 origin, double time, double back, int rgbColor, Vec3 travel) {
+        ArrayList<PathPoint> points = new ArrayList<>(samples.size() + 1);
+        for (int index = 0; index < samples.size(); index++) {
+            EssentiaStreamParticle.TrailSample sample = samples.get(index);
             double slot = Math.max(0.0D, time - sample.birth());
             double phase = slot + time;
             Vec3 position = wobble(sample.position().subtract(origin), phase);
-            float radius = radius(sample, slot, phase, back);
+            float radius = Math.max(radius(sample, slot, phase, back), RING_FLOOR);
+            if (index == 0 || index == samples.size() - 1) {
+                // Index 0 is the live head, the last index is the tail. Both taper to zero, so both get the minimum radius.
+                radius = Math.max(radius, TIP_RADIUS);
+            }
             points.add(PathPoint.of(position)
                     .withColor(shimmer(rgbColor, phase))
                     .withContourTransform(AffineTransform2D.scale(radius, radius))
                     .withTextureV(TEXTURE_REPEATS_PER_TICK * slot));
         }
+        if (!samples.isEmpty()) {
+            addApex(points, samples.getFirst(), time, rgbColor, travel);
+        }
 
         return Extrusion.engine().extrude(TUBE_CONTOUR, points, OPTIONS);
     }
 
+    // The sweep takes the tip's frame from the direction between the first two points, and the frame then propagates along
+    // the body. Normally that direction is the body's and agrees with the travel, so no apex is added and the body keeps its
+    // frame. At a sharp turn the neighbour swings round, and the tip would point forward. Then the apex sits a little ahead of
+    // the head, on its travel, so the tip frame follows the travel. Without travel (the head is still), there is no apex.
+    private static void addApex(ArrayList<PathPoint> points, EssentiaStreamParticle.TrailSample head, double time, int rgbColor, Vec3 travel) {
+        if (travel.lengthSqr() < TRAVEL_EPSILON || points.size() < 2) {
+            return;
+        }
+        // The decision uses the wobbled points, because those are what the sweep sees. Index 0 is the head, index 1 its neighbour.
+        Vec3 headPosition = points.getFirst().position();
+        Vec3 travelUnit = travel.normalize();
+        Vec3 bodyDirection = points.get(1).position().subtract(headPosition);
+        if (bodyDirection.lengthSqr() > TRAVEL_EPSILON && bodyDirection.normalize().dot(travelUnit) < -TIP_AGREEMENT) {
+            // The neighbour points backward along the travel, as a tip should. No apex.
+            return;
+        }
+        double slot = Math.max(0.0D, time - head.birth());
+        double phase = slot + time;
+        Vec3 ahead = headPosition.add(travelUnit.scale(TIP_RADIUS));
+        points.addFirst(PathPoint.of(ahead)
+                .withColor(shimmer(rgbColor, phase))
+                .withContourTransform(AffineTransform2D.scale(TIP_RADIUS, TIP_RADIUS))
+                .withTextureV(TEXTURE_REPEATS_PER_TICK * slot));
+    }
+
     // The texture V comes from each point, so the path-length scale and offset are left at their neutral values.
-    // Zero-radius ends close the tube by themselves, so caps stay off.
+    // The end rings have a minimum radius (TIP_RADIUS), because the sweep drops faces between zero-radius rings. The caps then
+    // close the two 1 mm ends, so the stream is a closed mesh.
     // PATH_EDGE normals are enough because the stream is fullbright.
     // VERTEX_CYLINDER maps U around the tube and V along the stream, head first.
     private static final ExtrusionOptions OPTIONS = Extrusion.options()
             .joinStyle(JoinStyle.ANGLE)
             .normalStyle(NormalStyle.PATH_EDGE)
-            .capEnds(false)
+            .capEnds(true)
             .textureMode(TextureCoordinateMode.VERTEX_CYLINDER)
             .tubeSegments(TUBE_SEGMENTS)
             .build();

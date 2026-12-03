@@ -16,8 +16,9 @@ The essentia stream particle renders a glowing liquid stream: a worm-shaped body
 Relevant classes:
 
 - [`EssentiaStreams`](../../src/main/java/com/klikli_dev/magicparticleslib/premade/particle/essentiastream/EssentiaStreams.java): public spawn API
-- [`EssentiaStreamParticleOptions`](../../src/main/java/com/klikli_dev/magicparticleslib/premade/particle/essentiastream/EssentiaStreamParticleOptions.java): the options, their codecs, and a `Builder` for ports and waypoints
+- [`EssentiaStreamParticleOptions`](../../src/main/java/com/klikli_dev/magicparticleslib/premade/particle/essentiastream/EssentiaStreamParticleOptions.java): the options, their codecs, and a `Builder` for ports, waypoints and twirls
 - [`StreamPort`](../../src/main/java/com/klikli_dev/magicparticleslib/premade/particle/essentiastream/StreamPort.java): exit and entry points on block faces
+- [`EssentiaStreamRoute`](../../src/main/java/com/klikli_dev/magicparticleslib/premade/particle/essentiastream/EssentiaStreamRoute.java): expands the waypoints and twirls into the points the head flies through
 - [`EssentiaStreamParticleType`](../../src/main/java/com/klikli_dev/magicparticleslib/premade/particle/essentiastream/EssentiaStreamParticleType.java)
 - [`EssentiaStreamParticleProvider`](../../src/main/java/com/klikli_dev/magicparticleslib/premade/particle/essentiastream/EssentiaStreamParticleProvider.java): merges repeated spawns into live streams
 - [`EssentiaStreamParticle`](../../src/main/java/com/klikli_dev/magicparticleslib/premade/particle/essentiastream/EssentiaStreamParticle.java): simulates the head, the body and the drain, 20 times per second
@@ -53,7 +54,7 @@ Constants below are per tick. The cruise speed is `speed / 20` blocks per tick.
 Each sample's radius is set when it is laid. Then it is shaped when it is drawn:
 
 - **Pulse (frozen):** the sample radius is `radius × (0.75 + 0.25 × sin((seed + birth) / 2))`, where `birth` is the tick the sample was laid. The body is a string of beads that stays where it was laid. The stream's radius also varies by about ±15% per stream.
-- **Head:** the first tick at the head is radius zero. The radius then blends up to the full body over about four ticks, so the head is short and rounded.
+- **Head:** the cap of the first tick at the head is zero, and the cap blends up to the full body over about four ticks, so the head is short and rounded. The head ring has a minimum radius of 1 mm, so the tip is closed from the first drawn tick. The tip's frame follows the direction of travel, also at a sharp turn.
 - **Tail:** the last 10 ticks of the body taper to zero with a cosine. The tail is always tapered, including at the source while the body is still growing.
 - **Ripple:** the radius varies by `±20%`, with the phase set by the sample's age in ticks, so the ripples bunch where the head was slow and stretch where it was fast.
 - **Wobble:** the centre line moves by up to 0.03 blocks per axis, at a different period per axis.
@@ -64,8 +65,9 @@ Each sample's radius is set when it is laid. Then it is shaped when it is drawn:
 
 - A stream is removed once its body has drained. Its lifetime is a safety net only (see below).
 - Spawning the same endpoints and colour while a stream is still alive merges into it: the body grows by `max(extend, 5)` ticks, and the lifetime grows by the same amount. A draining stream keeps its back end still for those ticks, so the added body drains after the rest.
-- A merge into a draining stream is only accepted while at least 3 ticks of body remain. Otherwise a new stream is created.
+- A merge into a draining stream is only accepted while at least 3 ticks of body remain. Otherwise a new stream is created. A keyed emit has no such limit, see [Extending a stream](#extending-a-stream).
 - The merged spawn's `length`, `radius` and `speed` are ignored; the existing stream keeps its own.
+- With `maxBodyTicks`, a merge grows the body only up to the cap. A draining stream holds its back end only for the room left under the cap, so its drain stays about the cap long. See [Body cap](#body-cap).
 
 ## Particle Options
 
@@ -84,6 +86,13 @@ Each sample's radius is set when it is laid. Then it is shaped when it is drawn:
 | `launchDirection` | `Optional<Vec3>` | empty | Direction to leave `from` in at cruise speed. Empty means a seeded launch |
 | `length` | `int` | `20` | Body length in ticks of travel. At the default speed, 20 ticks is about 1.25 blocks. Between `1` and `400` |
 | `speed` | `float` | `1.25` | Head speed in blocks per second. Clamped to `0.25` to `20`. The steering and the launch scale with it |
+| `waypointReach` | `float` | `0.4` | Distance in blocks at which a steered waypoint counts as reached. Clamped to `0.01` to `4`. Smaller values turn corners more tightly. See [Waypoint reach](#waypoint-reach) |
+| `legStiffness` | `float` | `0.0` | Pull back onto the line of the current leg, per tick squared. `0` is off, `0.1` to `0.3` keeps legs straight. Clamped to `0` to `1`. See [Leg stiffness](#leg-stiffness) |
+| `maxBodyTicks` | `int` | `0` | Cap on the body length in ticks, including merges. `0` is no cap. Clamped to `400`. See [Body cap](#body-cap) |
+| `twirls` | `List<Twirl>` | empty | Helices inserted into the route, each with an index, a centre, a radius, turns, and start and end heights. See [Twirls](#twirls) |
+| `key` | `Optional<String>` | empty | Identity of the stream. An emit with the same key extends the live stream, whatever its endpoints and colour. See [Extending a stream](#extending-a-stream) |
+| `cornerRadius` | `float` | `0.0` | Radius in blocks of the arc that rounds each corner between two legs. Clamped to half the shorter adjacent leg, and capped at `4`. See [Corner rounding](#corner-rounding) |
+| `anchorTail` | `boolean` | `false` | Holds the tail at the start while the stream is fed, then lets it travel at the stream's speed. See [Anchored tail](#anchored-tail) |
 
 Use `EssentiaStreamParticleOptions.of(from, to, color)` and its overloads `of(from, to, color, radius, extend)`, `of(from, to, color, radius, extend, length)` or `of(from, to, color, radius, extend, length, speed)` for the common cases. Use the [builder](#ports) for ports and waypoints, or construct the record directly.
 
@@ -123,13 +132,100 @@ EssentiaStreamParticleOptions options = EssentiaStreamParticleOptions.builder(0x
         .build();
 ```
 
-Builder methods: `from`, `to`, `exit`, `entry`, `via` (adds a waypoint between the exit and entry clearance points), `launchDirection`, `seed`, `radius`, `extend`, `verticalBoost`, `length`, `speed` and `build`. A route shorter than 1.75 blocks, from the exit anchor to the entry anchor, goes straight to the destination, without the clearance points.
+Builder methods: `from`, `to`, `exit`, `entry`, `via` (adds a waypoint between the exit and entry clearance points), `twirl`, `launchDirection`, `seed`, `radius`, `extend`, `verticalBoost`, `length`, `speed`, `waypointReach`, `legStiffness`, `maxBodyTicks`, `key`, `cornerRadius`, `anchorTail` and `build`. A route shorter than 1.75 blocks, from the exit anchor to the entry anchor, goes straight to the destination, without the clearance points.
 
 `EssentiaStreams.spawn(level, exitPort, entryPort, color)` is shorthand for an exit and an entry with the defaults.
 
 ### Pathfinding
 
 Pathfinding is **not** implemented. The stream only follows the waypoints it is given. Waypoints can come from a pathfinder, for example A* over the block grid, with line-of-sight smoothing and about 0.4 blocks of clearance from walls. Pass the result as `waypoints` or with `via`.
+
+## Route shaping
+
+By default the head steers toward each waypoint and switches to the next one when it is within 0.4 blocks, and the body is as long as its ticks of travel. The options below tighten corners, keep legs straight, add helices, and cap the body. Each one defaults to the earlier behaviour, so existing streams look the same.
+
+### Waypoint reach
+
+`waypointReach(float)` (default `0.4`, clamped to `0.01` to `4`) sets how close the head has to get to a steered waypoint before it turns for the next one. A smaller reach lets it turn closer to the corner, instead of cutting it. The reach is never below two ticks of diagonal travel (`2 × (speed / 20) × √3`, about 0.2165 blocks at the default speed), so the head cannot skip a waypoint.
+
+On its own, a small reach still lets the head drift sideways on a long vertical leg, because the steering corrects that only weakly. Pair it with a leg stiffness.
+
+### Leg stiffness
+
+`legStiffness(float)` (default `0`, which is off, clamped to `0` to `1`) holds the head on the straight line from the previous point to its current waypoint. It adds an acceleration back toward that line, per tick squared. Values from `0.1` to `0.3` keep vertical legs vertical. In a check that launches straight up and turns 3 blocks up, a reach of `0.1` with a stiffness of `0.3` cut the sideways drift on the vertical leg from about 0.1 to about 0.015 blocks.
+
+### Twirls
+
+`twirl(Vec3 center, float radius, float turns, float startY, float endY)` adds a helix around the vertical axis through `center`. The helix starts at height `startY`, ends at height `endY`, and turns `turns` times: counter-clockwise seen from above for positive values, clockwise for negative ones. It is inserted into the route at the point where the builder call is made, so it sits between the waypoints added before it and the ones added after it.
+
+The head walks the helix at cruise speed, so its radius and pitch are the ones you give, and `waypointReach` does not change them. The helix starts at the point where a straight line from the previous point touches its circle, so the stream joins it without a corner. In the checks, helices of radius 0.2 to 0.3 with 1 to 1.5 turns kept their radius to within 0.1% and swept their full turns.
+
+The helix ends `turns` full turns after its start angle. The head steers the last part of the way to `to`, so keep `to` close to that end point for a seamless finish. For a spiral that descends over a target:
+
+```java
+EssentiaStreamParticleOptions options = EssentiaStreamParticleOptions.builder(0x2F7BFF)
+        .from(sourcePos)
+        .twirl(targetCentre, 0.25F, 1.5F, 1.2F, 0.0F)
+        .to(targetPos)
+        .build();
+```
+
+### Body cap
+
+`maxBodyTicks(int)` (default `0`, which means no cap, clamped to `400`) caps the body length in ticks, including merges. Without a cap, every merge makes the body longer until it spans the whole route. With a cap, a stream that is re-emitted every few ticks keeps a body of this many ticks, and it drains in about this many ticks after its last emit. Set it equal to `length` for a fixed-length body.
+
+### Corner rounding
+
+`cornerRadius(float)` (default `0`, which keeps the corners sharp, clamped to `4`) replaces each corner between two straight legs with a circular arc of that radius, tangent to both legs. The arc is walked at cruise speed by arc length, like a twirl, so its radius holds. The arc is clamped to half of the shorter adjacent leg, so neighbouring corners never overlap.
+
+- A corner where a twirl leaves the route is not rounded, because the helix's end is the start of that corner's leg.
+- A corner into a twirl is rounded, and the arc meets the helix on its tangent line from the corner, so the approach stays tangent to the helix.
+- The launch is not rounded. The head starts along its launch direction, so a bend straight after the start stays sharp.
+
+```java
+EssentiaStreamParticleOptions options = EssentiaStreamParticleOptions.builder(colour)
+        .from(start)
+        .launchDirection(UP)
+        .via(peak)                 // the corner at the peak is rounded
+        .to(destination)
+        .cornerRadius(0.3F)
+        .build();
+```
+
+### Anchored tail
+
+`anchorTail(boolean)` (default `false`) keeps the tail at the start of the route while the stream is fed, so the body is one connected run from the start to the head and never grows past the path.
+
+- **Feeding:** an extending emit (see [Extending a stream](#extending-a-stream)) counts as feeding. While emits keep arriving, the tail stays where it was, so the body spans the travelled path.
+- **Releasing:** once no emit has arrived for six ticks, the tail moves along the path at the stream's speed, one tick of path per tick. The drain therefore takes about the path's travel time, plus the six ticks of grace.
+- **Resuming:** a tail that has started moving stays where it is if feeding resumes, and holds until feeding stops again. It is not pinned back to the start.
+- **Cap:** while the tail is anchored, [`maxBodyTicks`](#body-cap) does not apply, because the path bounds the body. Without an anchor, the cap works as before.
+
+## Extending a stream
+
+A continuous transfer emits every few ticks, and it may pause between cycles or change colour. Without a key, an emit merges only into a live stream with the same endpoints and colour. A colour change, or a stream that has fully drained, therefore starts a new stream, and the new stream restarts from the source.
+
+Give the stream an identity with `Builder.key(String)`. An emit with the same key extends the live stream, whatever its endpoints and colour:
+
+```java
+EssentiaStreamParticleOptions options = EssentiaStreamParticleOptions.builder(colour)
+        .from(sourcePos)
+        .to(destinationPos)
+        .key("transfer:" + pos.asLong())
+        .length(14)
+        .speed(1.0F)
+        .radius(0.1F)
+        .maxBodyTicks(30)
+        .build();
+```
+
+- **Extending:** while the stream has not fully drained, the emit extends it and does not start a new head. The body grows as for a merge, by `max(extend, 5)` ticks per emit, up to the body cap.
+- **Reviving:** a draining stream is held again by a keyed emit, so a pause shorter than its drain keeps the same stream. There is no restart, and the head stays where it arrived.
+- **Colour:** the stream blends from its current colour to the new one over 10 ticks, so the whole stream changes smoothly. Parts of the body do not keep their old colour. A stream that has arrived lays no new samples, so a per-sample blend could not reach its existing body.
+- **Cap:** the body cap follows the latest emit. Lowering it shortens the body at once.
+- **Ignored:** the route (`from`, `to`, the waypoints and the twirls), the speed, the radius, the length, the leg stiffness and the waypoint reach of an extending emit are ignored. A different route needs a different key.
+- **Restarting:** once a keyed stream has fully drained, the next emit with its key starts a new stream.
+- **Unkeyed emits** behave as before.
 
 ## Droplets
 
@@ -200,6 +296,7 @@ serverLevel.sendParticles(options, from.x, from.y, from.z, 1, 0.0D, 0.0D, 0.0D, 
 - `extend` no longer holds a static tube. It sets the body length at creation (`max(length, extend)`), and merges add to the body.
 - The default `radius` is `0.15`, and the default `speed` is `1.25` blocks per second (it was `0.12` and `6.0`).
 - `verticalBoost` is in blocks per second and is an initial velocity. The earlier decaying hop is gone.
+- `waypointReach`, `legStiffness`, `maxBodyTicks`, `twirls`, `key`, `cornerRadius` and `anchorTail` are new. Their defaults keep the earlier behaviour, and the 11-argument `EssentiaStreamParticleOptions` constructor still works and uses them. The network format has the new fields, so the client and the server need the same version of this library.
 
 ## Command usage
 

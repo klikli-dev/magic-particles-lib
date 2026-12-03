@@ -282,7 +282,7 @@ public class EssentiaStreamParticle extends Particle {
         int grow = Math.max(extendTicks, MERGE_MIN_TICKS);
         if (this.maxBodyTicks > 0) {
             if (this.arrived) {
-                double room = Math.max(0.0D, this.maxBodyTicks - this.remainingBodyTicks());
+                double room = Math.max(0.0D, this.maxBodyTicks - this.remainingBodyTicks() - this.extraDrainTicks);
                 this.extraDrainTicks += (int) Math.min(grow, room);
             } else {
                 this.bodyTicks = capBody(this.bodyTicks + grow, this.maxBodyTicks);

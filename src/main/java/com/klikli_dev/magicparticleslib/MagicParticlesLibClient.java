@@ -35,20 +35,36 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleGroupsEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
-import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
+import net.neoforged.neoforge.client.registries.DeferredClientRegister;
 
 @Mod(value = MagicParticlesLib.MODID, dist = Dist.CLIENT)
 public class MagicParticlesLibClient {
+    private static final DeferredClientRegister.EntityRenderers ENTITY_RENDERERS = new DeferredClientRegister.EntityRenderers(MagicParticlesLib.MODID);
+    private static final DeferredClientRegister.ParticleProviders PARTICLE_PROVIDERS = new DeferredClientRegister.ParticleProviders(MagicParticlesLib.MODID);
+
+    static {
+        ENTITY_RENDERERS.registerRenderer(EntityTypeRegistry.GLOW_TRAIL_PROJECTILE, GlowTrailProjectileRenderer::new);
+        ENTITY_RENDERERS.registerRenderer(EntityTypeRegistry.RIFT, RiftRenderer::new);
+        ENTITY_RENDERERS.registerRenderer(EntityTypeRegistry.BRANCHING_RIFT, BranchingRiftRenderer::new);
+
+        PARTICLE_PROVIDERS.registerSpriteRegistration(ParticleTypeRegistry.GLOW, () -> GlowParticleProvider::new);
+        PARTICLE_PROVIDERS.registerProvider(ParticleTypeRegistry.ELECTRIC_ARC, ElectricArcParticleProvider::new);
+        PARTICLE_PROVIDERS.registerProvider(ParticleTypeRegistry.LIGHTNING, LightningParticleProvider::new);
+        PARTICLE_PROVIDERS.registerSpriteRegistration(ParticleTypeRegistry.NITOR, () -> NitorParticleProvider::new);
+        PARTICLE_PROVIDERS.registerProvider(ParticleTypeRegistry.AURA_NODE, AuraNodeParticleProvider::new);
+        PARTICLE_PROVIDERS.registerProvider(ParticleTypeRegistry.ESSENTIA_STREAM, EssentiaStreamParticleProvider::new);
+        PARTICLE_PROVIDERS.registerSpriteRegistration(ParticleTypeRegistry.BUBBLE, () -> BubbleParticleProvider::new);
+    }
+
     public MagicParticlesLibClient(IEventBus modEventBus, ModContainer container) {
+        ENTITY_RENDERERS.register(modEventBus);
+        PARTICLE_PROVIDERS.register(modEventBus);
         modEventBus.addListener(MagicParticlesLibClient::registerRenderPipelines);
-        modEventBus.addListener(MagicParticlesLibClient::registerEntityRenderers);
-        modEventBus.addListener(MagicParticlesLibClient::registerParticleProviders);
         modEventBus.addListener(MagicParticlesLibClient::registerParticleGroups);
         NeoForge.EVENT_BUS.addListener(MagicParticlesLibClient::registerClientCommands);
         NeoForge.EVENT_BUS.addListener(MagicParticlesLibClient::onLevelUnload);
@@ -80,22 +96,6 @@ public class MagicParticlesLibClient {
         SpawnNitorClientCommand.register(event.getDispatcher());
         SpawnAuraNodeClientCommand.register(event.getDispatcher());
         SpawnEssentiaStreamClientCommand.register(event.getDispatcher());
-    }
-
-    private static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerEntityRenderer(EntityTypeRegistry.GLOW_TRAIL_PROJECTILE.get(), GlowTrailProjectileRenderer::new);
-        event.registerEntityRenderer(EntityTypeRegistry.RIFT.get(), RiftRenderer::new);
-        event.registerEntityRenderer(EntityTypeRegistry.BRANCHING_RIFT.get(), BranchingRiftRenderer::new);
-    }
-
-    private static void registerParticleProviders(RegisterParticleProvidersEvent event) {
-        event.registerSpriteSet(ParticleTypeRegistry.GLOW.get(), GlowParticleProvider::new);
-        event.registerSpecial(ParticleTypeRegistry.ELECTRIC_ARC.get(), new ElectricArcParticleProvider());
-        event.registerSpecial(ParticleTypeRegistry.LIGHTNING.get(), new LightningParticleProvider());
-        event.registerSpriteSet(ParticleTypeRegistry.NITOR.get(), NitorParticleProvider::new);
-        event.registerSpecial(ParticleTypeRegistry.AURA_NODE.get(), new AuraNodeParticleProvider());
-        event.registerSpecial(ParticleTypeRegistry.ESSENTIA_STREAM.get(), new EssentiaStreamParticleProvider());
-        event.registerSpriteSet(ParticleTypeRegistry.BUBBLE.get(), BubbleParticleProvider::new);
     }
 
     private static void registerParticleGroups(RegisterParticleGroupsEvent event) {

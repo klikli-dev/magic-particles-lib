@@ -5,6 +5,8 @@
 package com.klikli_dev.magicparticleslib.registry;
 
 import com.klikli_dev.magicparticleslib.MagicParticlesLib;
+import com.klikli_dev.magicparticleslib.premade.particle.glow.GlowParticle;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
@@ -12,11 +14,11 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.data.AtlasIds;
@@ -40,8 +42,13 @@ public final class RenderTypeRegistry {
     private static final Identifier ESSENTIA_STREAM_TEXTURE = Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "textures/effect/essentia_stream.png");
     private static final Identifier LIGHTNING_TEXTURE = Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "textures/effect/lightning_core.png");
     private static final BlendFunction ALPHA_WEIGHTED_ADDITIVE = new BlendFunction(BlendFactor.SRC_ALPHA, BlendFactor.ONE);
+    private static final RenderPipeline.Snippet MATRICES_FOG_SNIPPET = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+            .withBindGroupLayout(BindGroupLayouts.FOG)
+            .buildSnippet();
 
-    private static final RenderPipeline RIFT_HALO_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+    private static final RenderPipeline RIFT_HALO_PIPELINE = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "pipeline/rift_halo"))
             .withVertexShader(RIFT_SHADER_ID)
             .withFragmentShader(RIFT_SHADER_ID)
@@ -53,7 +60,7 @@ public final class RenderTypeRegistry {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .build();
 
-    private static final RenderPipeline RIFT_PORTAL_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+    private static final RenderPipeline RIFT_PORTAL_PIPELINE = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "pipeline/rift"))
             .withVertexShader(RIFT_SHADER_ID)
             .withFragmentShader(RIFT_SHADER_ID)
@@ -65,7 +72,7 @@ public final class RenderTypeRegistry {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, true))
             .build();
 
-    private static final RenderPipeline ELECTRIC_ARC_HALO_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+    private static final RenderPipeline ELECTRIC_ARC_HALO_PIPELINE = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "pipeline/electric_arc_halo"))
             .withVertexShader(ELECTRIC_ARC_SHADER_ID)
             .withFragmentShader(ELECTRIC_ARC_SHADER_ID)
@@ -77,7 +84,7 @@ public final class RenderTypeRegistry {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .build();
 
-    private static final RenderPipeline ELECTRIC_ARC_CORE_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+    private static final RenderPipeline ELECTRIC_ARC_CORE_PIPELINE = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "pipeline/electric_arc_core"))
             .withVertexShader(ELECTRIC_ARC_SHADER_ID)
             .withFragmentShader(ELECTRIC_ARC_SHADER_ID)
@@ -89,7 +96,7 @@ public final class RenderTypeRegistry {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .build();
 
-    private static final RenderPipeline LIGHTNING_HALO_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+    private static final RenderPipeline LIGHTNING_HALO_PIPELINE = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "pipeline/lightning_halo"))
             .withVertexShader(ELECTRIC_ARC_SHADER_ID)
             .withFragmentShader(ELECTRIC_ARC_SHADER_ID)
@@ -101,7 +108,7 @@ public final class RenderTypeRegistry {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .build();
 
-    private static final RenderPipeline LIGHTNING_CORE_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+    private static final RenderPipeline LIGHTNING_CORE_PIPELINE = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "pipeline/lightning_core"))
             .withVertexShader(ELECTRIC_ARC_SHADER_ID)
             .withFragmentShader(ELECTRIC_ARC_SHADER_ID)
@@ -113,7 +120,7 @@ public final class RenderTypeRegistry {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .build();
 
-    private static final RenderPipeline NITOR_FLAME_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+    private static final RenderPipeline NITOR_FLAME_PIPELINE = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "pipeline/nitor_flame"))
             .withVertexShader(Identifier.withDefaultNamespace("core/particle"))
             .withFragmentShader(Identifier.withDefaultNamespace("core/particle"))
@@ -124,7 +131,7 @@ public final class RenderTypeRegistry {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN, false))
             .build();
 
-    private static final RenderPipeline NITOR_CORE_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+    private static final RenderPipeline NITOR_CORE_PIPELINE = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "pipeline/nitor_core"))
             .withVertexShader(Identifier.withDefaultNamespace("core/particle"))
             .withFragmentShader(Identifier.withDefaultNamespace("core/particle"))
@@ -135,7 +142,7 @@ public final class RenderTypeRegistry {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN, false))
             .build();
 
-    private static final RenderPipeline AURA_NODE_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+    private static final RenderPipeline AURA_NODE_PIPELINE = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "pipeline/aura_node"))
             .withVertexShader(Identifier.withDefaultNamespace("core/particle"))
             .withFragmentShader(Identifier.withDefaultNamespace("core/particle"))
@@ -146,7 +153,7 @@ public final class RenderTypeRegistry {
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN, false))
             .build();
 
-    private static final RenderPipeline AURA_NODE_NORMAL_BLEND_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+    private static final RenderPipeline AURA_NODE_NORMAL_BLEND_PIPELINE = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "pipeline/aura_node_normal_blend"))
             .withVertexShader(Identifier.withDefaultNamespace("core/particle"))
             .withFragmentShader(Identifier.withDefaultNamespace("core/particle"))
@@ -159,7 +166,7 @@ public final class RenderTypeRegistry {
 
     // Liquid, not light: plain alpha blending, no depth writes so overlapping streams don't cut holes in each other,
     // and no culling so the inside of the tube shows through the translucent texture.
-    private static final RenderPipeline ESSENTIA_STREAM_PIPELINE = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET, RenderPipelines.GLOBALS_SNIPPET)
+    private static final RenderPipeline ESSENTIA_STREAM_PIPELINE = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
             .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "pipeline/essentia_stream"))
             .withVertexShader(ESSENTIA_STREAM_SHADER_ID)
             .withFragmentShader(ESSENTIA_STREAM_SHADER_ID)
@@ -187,17 +194,18 @@ public final class RenderTypeRegistry {
     }
 
     public static void register(RegisterRenderPipelinesEvent event) {
-        event.registerPipeline(RIFT_HALO_PIPELINE);
-        event.registerPipeline(RIFT_PORTAL_PIPELINE);
-        event.registerPipeline(ELECTRIC_ARC_HALO_PIPELINE);
-        event.registerPipeline(ELECTRIC_ARC_CORE_PIPELINE);
-        event.registerPipeline(LIGHTNING_HALO_PIPELINE);
-        event.registerPipeline(LIGHTNING_CORE_PIPELINE);
-        event.registerPipeline(NITOR_FLAME_PIPELINE);
-        event.registerPipeline(NITOR_CORE_PIPELINE);
-        event.registerPipeline(AURA_NODE_PIPELINE);
-        event.registerPipeline(AURA_NODE_NORMAL_BLEND_PIPELINE);
-        event.registerPipeline(ESSENTIA_STREAM_PIPELINE);
+        event.registerStaticPipeline(RIFT_HALO_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(RIFT_PORTAL_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(ELECTRIC_ARC_HALO_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(ELECTRIC_ARC_CORE_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(LIGHTNING_HALO_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(LIGHTNING_CORE_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(NITOR_FLAME_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(NITOR_CORE_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(AURA_NODE_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(AURA_NODE_NORMAL_BLEND_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(ESSENTIA_STREAM_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerDynamicPipelines((registrar, context) -> registrar.registerOit(GlowParticle::noDepthPipeline));
     }
 
     public static RenderType riftHalo() {
@@ -249,21 +257,21 @@ public final class RenderTypeRegistry {
     }
 
     private static RenderType createRiftHalo(Identifier texture) {
-        RenderSetup state = RenderSetup.builder(RIFT_HALO_PIPELINE)
+        RenderSetup state = RenderSetup.nonOitBuilder(RIFT_HALO_PIPELINE)
                 .withTexture("Sampler0", texture)
                 .createRenderSetup();
         return RenderType.create(MagicParticlesLib.MODID + "_rift_halo", state);
     }
 
     private static RenderType createRiftPortal(Identifier texture) {
-        RenderSetup state = RenderSetup.builder(RIFT_PORTAL_PIPELINE)
+        RenderSetup state = RenderSetup.nonOitBuilder(RIFT_PORTAL_PIPELINE)
                 .withTexture("Sampler0", texture)
                 .createRenderSetup();
         return RenderType.create(MagicParticlesLib.MODID + "_rift", state);
     }
 
     private static RenderType createElectricArcHalo(Identifier texture) {
-        RenderSetup state = RenderSetup.builder(ELECTRIC_ARC_HALO_PIPELINE)
+        RenderSetup state = RenderSetup.nonOitBuilder(ELECTRIC_ARC_HALO_PIPELINE)
                 .withTexture("Sampler0", texture)
                 .useLightmap()
                 .createRenderSetup();
@@ -271,7 +279,7 @@ public final class RenderTypeRegistry {
     }
 
     private static RenderType createElectricArcCore(Identifier texture) {
-        RenderSetup state = RenderSetup.builder(ELECTRIC_ARC_CORE_PIPELINE)
+        RenderSetup state = RenderSetup.nonOitBuilder(ELECTRIC_ARC_CORE_PIPELINE)
                 .withTexture("Sampler0", texture)
                 .useLightmap()
                 .createRenderSetup();
@@ -279,7 +287,7 @@ public final class RenderTypeRegistry {
     }
 
     private static RenderType createLightningHalo(Identifier texture) {
-        RenderSetup state = RenderSetup.builder(LIGHTNING_HALO_PIPELINE)
+        RenderSetup state = RenderSetup.nonOitBuilder(LIGHTNING_HALO_PIPELINE)
                 .withTexture("Sampler0", texture)
                 .useLightmap()
                 .createRenderSetup();
@@ -287,7 +295,7 @@ public final class RenderTypeRegistry {
     }
 
     private static RenderType createLightningCore(Identifier texture) {
-        RenderSetup state = RenderSetup.builder(LIGHTNING_CORE_PIPELINE)
+        RenderSetup state = RenderSetup.nonOitBuilder(LIGHTNING_CORE_PIPELINE)
                 .withTexture("Sampler0", texture)
                 .useLightmap()
                 .createRenderSetup();
@@ -295,7 +303,7 @@ public final class RenderTypeRegistry {
     }
 
     private static RenderType createNitorFlame(Identifier texture) {
-        RenderSetup state = RenderSetup.builder(NITOR_FLAME_PIPELINE)
+        RenderSetup state = RenderSetup.nonOitBuilder(NITOR_FLAME_PIPELINE)
                 .withTexture("Sampler0", texture)
                 .useLightmap()
                 .createRenderSetup();
@@ -303,7 +311,7 @@ public final class RenderTypeRegistry {
     }
 
     private static RenderType createNitorCore(Identifier texture) {
-        RenderSetup state = RenderSetup.builder(NITOR_CORE_PIPELINE)
+        RenderSetup state = RenderSetup.nonOitBuilder(NITOR_CORE_PIPELINE)
                 .withTexture("Sampler0", texture)
                 .useLightmap()
                 .createRenderSetup();
@@ -311,7 +319,7 @@ public final class RenderTypeRegistry {
     }
 
     private static RenderType createAuraNode(Identifier texture) {
-        RenderSetup state = RenderSetup.builder(AURA_NODE_PIPELINE)
+        RenderSetup state = RenderSetup.nonOitBuilder(AURA_NODE_PIPELINE)
                 .withTexture("Sampler0", texture)
                 .useLightmap()
                 .createRenderSetup();
@@ -319,7 +327,7 @@ public final class RenderTypeRegistry {
     }
 
     private static RenderType createAuraNodeNormalBlend(Identifier texture) {
-        RenderSetup state = RenderSetup.builder(AURA_NODE_NORMAL_BLEND_PIPELINE)
+        RenderSetup state = RenderSetup.nonOitBuilder(AURA_NODE_NORMAL_BLEND_PIPELINE)
                 .withTexture("Sampler0", texture)
                 .useLightmap()
                 .createRenderSetup();
@@ -327,7 +335,7 @@ public final class RenderTypeRegistry {
     }
 
     private static RenderType createEssentiaStream(Identifier texture) {
-        RenderSetup state = RenderSetup.builder(ESSENTIA_STREAM_PIPELINE)
+        RenderSetup state = RenderSetup.nonOitBuilder(ESSENTIA_STREAM_PIPELINE)
                 .withTexture("Sampler0", texture)
                 .createRenderSetup();
         return RenderType.create(MagicParticlesLib.MODID + "_essentia_stream", state);

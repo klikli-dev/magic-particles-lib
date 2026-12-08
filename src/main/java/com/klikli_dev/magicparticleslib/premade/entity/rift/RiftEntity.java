@@ -166,6 +166,6 @@ public class RiftEntity extends Entity {
     }
 
     private static float clampVisualIntensity(float visualIntensity) {
-        return Mth.clamp(visualIntensity, MIN_VISUAL_INTENSITY, MAX_VISUAL_INTENSITY);
+        return Math.clamp(visualIntensity, MIN_VISUAL_INTENSITY, MAX_VISUAL_INTENSITY);
     }
 }

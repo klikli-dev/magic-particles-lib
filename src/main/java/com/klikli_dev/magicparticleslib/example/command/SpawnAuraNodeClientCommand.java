@@ -8,8 +8,6 @@ import com.klikli_dev.magicparticleslib.premade.particle.auranode.AuraNodePartic
 import com.klikli_dev.magicparticleslib.premade.particle.auranode.AuraNodePreset;
 import com.klikli_dev.magicparticleslib.premade.particle.auranode.AuraNodePresets;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -17,9 +15,12 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.commands.arguments.FloatArgument;
 import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.coordinates.Coordinates;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
@@ -63,12 +64,12 @@ public final class SpawnAuraNodeClientCommand {
                         DEFAULT_LIFETIME
                 ));
         RequiredArgumentBuilder<CommandSourceStack, ?> preset = Commands.argument("preset", IdentifierArgument.id())
-                .suggests((context, builder) -> {
+                .suggests(SuggestionProviders.serverOnly((server, context, builder) -> {
                     for (AuraNodePreset nodePreset : AuraNodePresets.registry()) {
                         builder.suggest(AuraNodePresets.registry().getKey(nodePreset).toString());
                     }
                     return builder.buildFuture();
-                })
+                }))
                 .executes(context -> spawnAuraNode(
                         context.getSource(),
                         Vec3Argument.getCoordinates(context, "pos"),
@@ -77,32 +78,32 @@ public final class SpawnAuraNodeClientCommand {
                         DEFAULT_SCALE,
                         DEFAULT_LIFETIME
                 ));
-        RequiredArgumentBuilder<CommandSourceStack, ?> color = Commands.argument("color", IntegerArgumentType.integer())
+        RequiredArgumentBuilder<CommandSourceStack, ?> color = Commands.argument("color", IntegerArgument.integer())
                 .executes(context -> spawnAuraNode(
                         context.getSource(),
                         Vec3Argument.getCoordinates(context, "pos"),
                         presetOrFailure(context),
-                        IntegerArgumentType.getInteger(context, "color"),
+                        IntegerArgument.getInteger(context, "color"),
                         DEFAULT_SCALE,
                         DEFAULT_LIFETIME
                 ));
-        RequiredArgumentBuilder<CommandSourceStack, ?> scale = Commands.argument("scale", FloatArgumentType.floatArg(0.05F))
+        RequiredArgumentBuilder<CommandSourceStack, ?> scale = Commands.argument("scale", FloatArgument.floatArg(0.05F))
                 .executes(context -> spawnAuraNode(
                         context.getSource(),
                         Vec3Argument.getCoordinates(context, "pos"),
                         presetOrFailure(context),
-                        IntegerArgumentType.getInteger(context, "color"),
-                        FloatArgumentType.getFloat(context, "scale"),
+                        IntegerArgument.getInteger(context, "color"),
+                        FloatArgument.getFloat(context, "scale"),
                         DEFAULT_LIFETIME
                 ));
-        RequiredArgumentBuilder<CommandSourceStack, ?> lifetime = Commands.argument("lifetime", IntegerArgumentType.integer(1))
+        RequiredArgumentBuilder<CommandSourceStack, ?> lifetime = Commands.argument("lifetime", IntegerArgument.integer(1))
                 .executes(context -> spawnAuraNode(
                         context.getSource(),
                         Vec3Argument.getCoordinates(context, "pos"),
                         presetOrFailure(context),
-                        IntegerArgumentType.getInteger(context, "color"),
-                        FloatArgumentType.getFloat(context, "scale"),
-                        IntegerArgumentType.getInteger(context, "lifetime")
+                        IntegerArgument.getInteger(context, "color"),
+                        FloatArgument.getFloat(context, "scale"),
+                        IntegerArgument.getInteger(context, "lifetime")
                 ));
 
         scale.then(lifetime);

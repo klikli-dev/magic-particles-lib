@@ -14,14 +14,13 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
-
-import java.util.function.Supplier;
 
 public final class EntityTypeRegistry {
     public static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, MagicParticlesLib.MODID);
 
-    public static final Supplier<EntityType<GlowTrailProjectile>> GLOW_TRAIL_PROJECTILE = register(
+    public static final DeferredHolder<EntityType<?>, EntityType<GlowTrailProjectile>> GLOW_TRAIL_PROJECTILE = register(
             "glow_trail_projectile",
             EntityType.Builder.<GlowTrailProjectile>of(GlowTrailProjectile::new, MobCategory.MISC)
                     .sized(0.5F, 0.5F)
@@ -33,7 +32,7 @@ public final class EntityTypeRegistry {
                     .updateInterval(1)
     );
 
-    public static final Supplier<EntityType<RiftEntity>> RIFT = register(
+    public static final DeferredHolder<EntityType<?>, EntityType<RiftEntity>> RIFT = register(
             "rift",
             EntityType.Builder.<RiftEntity>of(RiftEntity::new, MobCategory.MISC)
                     .sized(4.0F, 4.0F)
@@ -41,7 +40,7 @@ public final class EntityTypeRegistry {
                     .updateInterval(1)
     );
 
-    public static final Supplier<EntityType<BranchingRiftEntity>> BRANCHING_RIFT = register(
+    public static final DeferredHolder<EntityType<?>, EntityType<BranchingRiftEntity>> BRANCHING_RIFT = register(
             "branching_rift",
             EntityType.Builder.<BranchingRiftEntity>of(BranchingRiftEntity::new, MobCategory.MISC)
                     .sized(6.0F, 6.0F)
@@ -52,7 +51,7 @@ public final class EntityTypeRegistry {
     private EntityTypeRegistry() {
     }
 
-    private static <T extends Entity> Supplier<EntityType<T>> register(String name, EntityType.Builder<T> builder) {
+    private static <T extends Entity> DeferredHolder<EntityType<?>, EntityType<T>> register(String name, EntityType.Builder<T> builder) {
         return ENTITY_TYPES.register(name, () -> builder.build(ResourceKey.create(Registries.ENTITY_TYPE, Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, name))));
     }
 }

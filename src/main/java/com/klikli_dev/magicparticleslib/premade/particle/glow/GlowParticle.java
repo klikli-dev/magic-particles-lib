@@ -5,27 +5,30 @@
 package com.klikli_dev.magicparticleslib.premade.particle.glow;
 
 import com.klikli_dev.magicparticleslib.MagicParticlesLib;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.oit.OitPipelineSet;
-import net.minecraft.data.AtlasIds;
+import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Locale;
 
 public class GlowParticle extends SingleQuadParticle {
-    private static final SingleQuadParticle.Layer TRANSLUCENT_NO_DEPTH = createNoDepthLayer();
+    private static final SingleQuadParticle.Layer TRANSLUCENT_NO_DEPTH = new SingleQuadParticle.Layer(
+            true, TextureAtlas.LOCATION_PARTICLES, GlowParticle::noDepthPipeline);
 
     private final SpriteSet sprites;
     private final float initialScale;
@@ -61,34 +64,41 @@ public class GlowParticle extends SingleQuadParticle {
         this.setSpriteFromAge(sprites);
     }
 
-    private static SingleQuadParticle.Layer createNoDepthLayer() {
-        RenderPipeline pipeline = RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
-                .withLocation(Identifier.fromNamespaceAndPath(MagicParticlesLib.MODID, "particle_translucent_no_depth"))
-                .withVertexShader("core/particle")
-                .withFragmentShader("core/particle")
-                .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER2)
-                .withVertexBinding(0, DefaultVertexFormat.PARTICLE)
-                .withPrimitiveTopology(PrimitiveTopology.QUADS)
-                .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
-                .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-                .build();
+    public static RenderPipeline noDepthPipeline(@Nullable OitStage stage) {
+        return RenderPipelines.dynamicPipeline(
+                stage,
+                MagicParticlesLib.MODID + ":particle_translucent_no_depth",
+                oitStage -> {
+                    RenderPipeline.Builder builder = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                            .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                            .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                            .withBindGroupLayout(BindGroupLayouts.FOG)
+                            .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+                            .withVertexShader("core/particle")
+                            .withFragmentShader("core/particle")
+                            .withVertexBinding(0, DefaultVertexFormat.PARTICLE)
+                            .withPrimitiveTopology(PrimitiveTopology.QUADS);
 
-        RenderPipeline.Snippet oitSnippet = RenderPipeline.builder()
-                .withVertexShader("core/particle")
-                .withFragmentShader("core/particle")
-                .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER2)
-                .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-                .withBindGroupLayout(BindGroupLayouts.FOG)
-                .withVertexBinding(0, DefaultVertexFormat.PARTICLE)
-                .withPrimitiveTopology(PrimitiveTopology.QUADS)
-                .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
-                .buildSnippet();
+                    if (oitStage != null) {
+                        switch (oitStage) {
+                            case DEPTH_BOUNDS -> builder.withSnippet(RenderPipelines.OIT_DEPTH_BOUNDS_SNIPPET);
+                            case TRANSMITTANCE -> builder.withSnippet(RenderPipelines.OIT_TRANSMITTANCE_SNIPPET);
+                            case ACCUMULATE -> builder.withSnippet(RenderPipelines.OIT_ACCUMULATE_SNIPPET)
+                                    .withBindGroupLayout(BindGroupLayouts.SAMPLER2);
+                        }
+                    } else {
+                        builder.withBindGroupLayout(BindGroupLayouts.SAMPLER2)
+                                .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT));
+                    }
 
-        OitPipelineSet oitPipelineSet = OitPipelineSet.builder(
-                "particle_translucent_no_depth", RenderPipeline.builder(oitSnippet)).build();
-
-        return new SingleQuadParticle.Layer(
-                true, Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.PARTICLES).location(), pipeline, oitPipelineSet);
+                    // Keep depth testing disabled across both non-OIT and OIT permutations.
+                    builder.withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false));
+                    String prefix = oitStage != null ? "oit_" + oitStage.name().toLowerCase(Locale.ROOT) + "_" : "";
+                    return builder.withLocation(Identifier.fromNamespaceAndPath(
+                            MagicParticlesLib.MODID, "pipeline/" + prefix + "particle_translucent_no_depth"))
+                            .build();
+                }
+        );
     }
 
     @Override

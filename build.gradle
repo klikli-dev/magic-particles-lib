@@ -83,11 +83,11 @@ configurations {
 }
 
 dependencies {
-    //Jei
-    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
+    //Jei (pending 26.4 release)
+//    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
     //we're using the vanilla recipe category rendering constants
-    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
-    localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+//    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+//    localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
 }
 
 

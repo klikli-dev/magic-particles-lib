@@ -21,18 +21,17 @@ import com.klikli_dev.magicparticleslib.premade.particle.nitor.NitorParticleOpti
 import com.klikli_dev.magicparticleslib.premade.particle.nitor.NitorParticleType;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
-
-import java.util.function.Supplier;
 
 public final class ParticleTypeRegistry {
     public static final DeferredRegister<ParticleType<?>> PARTICLE_TYPES = DeferredRegister.create(Registries.PARTICLE_TYPE, MagicParticlesLib.MODID);
 
-    public static final Supplier<ParticleType<GlowParticleOptions>> GLOW = PARTICLE_TYPES.register("glow", GlowParticleType::new);
-    public static final Supplier<ParticleType<ElectricArcParticleOptions>> ELECTRIC_ARC = PARTICLE_TYPES.register("electric_arc", ElectricArcParticleType::new);
-    public static final Supplier<ParticleType<LightningParticleOptions>> LIGHTNING = PARTICLE_TYPES.register("lightning", LightningParticleType::new);
-    public static final Supplier<ParticleType<NitorParticleOptions>> NITOR = PARTICLE_TYPES.register("nitor", NitorParticleType::new);
-    public static final Supplier<ParticleType<AuraNodeParticleOptions>> AURA_NODE = PARTICLE_TYPES.register("aura_node", AuraNodeParticleType::new);
-    public static final Supplier<ParticleType<EssentiaStreamParticleOptions>> ESSENTIA_STREAM = PARTICLE_TYPES.register("essentia_stream", EssentiaStreamParticleType::new);
-    public static final Supplier<ParticleType<BubbleParticleOptions>> BUBBLE = PARTICLE_TYPES.register("bubble", BubbleParticleType::new);
+    public static final DeferredHolder<ParticleType<?>, ParticleType<GlowParticleOptions>> GLOW = PARTICLE_TYPES.register("glow", GlowParticleType::new);
+    public static final DeferredHolder<ParticleType<?>, ParticleType<ElectricArcParticleOptions>> ELECTRIC_ARC = PARTICLE_TYPES.register("electric_arc", ElectricArcParticleType::new);
+    public static final DeferredHolder<ParticleType<?>, ParticleType<LightningParticleOptions>> LIGHTNING = PARTICLE_TYPES.register("lightning", LightningParticleType::new);
+    public static final DeferredHolder<ParticleType<?>, ParticleType<NitorParticleOptions>> NITOR = PARTICLE_TYPES.register("nitor", NitorParticleType::new);
+    public static final DeferredHolder<ParticleType<?>, ParticleType<AuraNodeParticleOptions>> AURA_NODE = PARTICLE_TYPES.register("aura_node", AuraNodeParticleType::new);
+    public static final DeferredHolder<ParticleType<?>, ParticleType<EssentiaStreamParticleOptions>> ESSENTIA_STREAM = PARTICLE_TYPES.register("essentia_stream", EssentiaStreamParticleType::new);
+    public static final DeferredHolder<ParticleType<?>, ParticleType<BubbleParticleOptions>> BUBBLE = PARTICLE_TYPES.register("bubble", BubbleParticleType::new);
 }

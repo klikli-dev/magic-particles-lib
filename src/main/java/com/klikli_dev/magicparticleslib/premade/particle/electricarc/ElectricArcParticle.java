@@ -110,7 +110,7 @@ public class ElectricArcParticle extends Particle {
     // Normalized age in [0, 1].
     // This is the master control for fade timing.
     private float ageProgress() {
-        return Mth.clamp((float) this.age / (float) this.lifetime, 0.0F, 1.0F);
+        return Math.clamp((float) this.age / (float) this.lifetime, 0.0F, 1.0F);
     }
 
     // Computes the per-frame ARGB color.

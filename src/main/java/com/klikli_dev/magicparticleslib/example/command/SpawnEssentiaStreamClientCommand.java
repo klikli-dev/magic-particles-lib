@@ -8,8 +8,8 @@ import com.klikli_dev.magicparticleslib.example.CommonTargeting;
 import com.klikli_dev.magicparticleslib.premade.particle.essentiastream.EssentiaStreamParticleOptions;
 import com.klikli_dev.magicparticleslib.premade.particle.essentiastream.EssentiaStreams;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.FloatArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -56,40 +56,40 @@ public final class SpawnEssentiaStreamClientCommand {
         LiteralArgumentBuilder<CommandSourceStack> literal = Commands.literal(ESSENTIA_STREAM_SUBCOMMAND)
                 .executes(context -> spawn(context.getSource(), DEFAULT_EXTEND, DEFAULT_RADIUS, DEFAULT_LENGTH, DEFAULT_SPEED));
 
-        RequiredArgumentBuilder<CommandSourceStack, ?> extend = Commands.argument(EXTEND_ARGUMENT, IntegerArgumentType.integer(0))
+        RequiredArgumentBuilder<CommandSourceStack, ?> extend = Commands.argument(EXTEND_ARGUMENT, IntegerArgument.integer(0))
                 .executes(context -> spawn(
                         context.getSource(),
-                        IntegerArgumentType.getInteger(context, EXTEND_ARGUMENT),
+                        IntegerArgument.getInteger(context, EXTEND_ARGUMENT),
                         DEFAULT_RADIUS,
                         DEFAULT_LENGTH,
                         DEFAULT_SPEED
                 ));
 
-        RequiredArgumentBuilder<CommandSourceStack, ?> radius = Commands.argument(RADIUS_ARGUMENT, FloatArgumentType.floatArg(MIN_RADIUS, MAX_RADIUS))
+        RequiredArgumentBuilder<CommandSourceStack, ?> radius = Commands.argument(RADIUS_ARGUMENT, FloatArgument.floatArg(MIN_RADIUS, MAX_RADIUS))
                 .executes(context -> spawn(
                         context.getSource(),
-                        IntegerArgumentType.getInteger(context, EXTEND_ARGUMENT),
-                        FloatArgumentType.getFloat(context, RADIUS_ARGUMENT),
+                        IntegerArgument.getInteger(context, EXTEND_ARGUMENT),
+                        FloatArgument.getFloat(context, RADIUS_ARGUMENT),
                         DEFAULT_LENGTH,
                         DEFAULT_SPEED
                 ));
 
-        RequiredArgumentBuilder<CommandSourceStack, ?> length = Commands.argument(LENGTH_ARGUMENT, IntegerArgumentType.integer(EssentiaStreamParticleOptions.MIN_LENGTH, EssentiaStreamParticleOptions.MAX_LENGTH))
+        RequiredArgumentBuilder<CommandSourceStack, ?> length = Commands.argument(LENGTH_ARGUMENT, IntegerArgument.integer(EssentiaStreamParticleOptions.MIN_LENGTH, EssentiaStreamParticleOptions.MAX_LENGTH))
                 .executes(context -> spawn(
                         context.getSource(),
-                        IntegerArgumentType.getInteger(context, EXTEND_ARGUMENT),
-                        FloatArgumentType.getFloat(context, RADIUS_ARGUMENT),
-                        IntegerArgumentType.getInteger(context, LENGTH_ARGUMENT),
+                        IntegerArgument.getInteger(context, EXTEND_ARGUMENT),
+                        FloatArgument.getFloat(context, RADIUS_ARGUMENT),
+                        IntegerArgument.getInteger(context, LENGTH_ARGUMENT),
                         DEFAULT_SPEED
                 ));
 
-        RequiredArgumentBuilder<CommandSourceStack, ?> speed = Commands.argument(SPEED_ARGUMENT, FloatArgumentType.floatArg(EssentiaStreamParticleOptions.MIN_SPEED, EssentiaStreamParticleOptions.MAX_SPEED))
+        RequiredArgumentBuilder<CommandSourceStack, ?> speed = Commands.argument(SPEED_ARGUMENT, FloatArgument.floatArg(EssentiaStreamParticleOptions.MIN_SPEED, EssentiaStreamParticleOptions.MAX_SPEED))
                 .executes(context -> spawn(
                         context.getSource(),
-                        IntegerArgumentType.getInteger(context, EXTEND_ARGUMENT),
-                        FloatArgumentType.getFloat(context, RADIUS_ARGUMENT),
-                        IntegerArgumentType.getInteger(context, LENGTH_ARGUMENT),
-                        FloatArgumentType.getFloat(context, SPEED_ARGUMENT)
+                        IntegerArgument.getInteger(context, EXTEND_ARGUMENT),
+                        FloatArgument.getFloat(context, RADIUS_ARGUMENT),
+                        IntegerArgument.getInteger(context, LENGTH_ARGUMENT),
+                        FloatArgument.getFloat(context, SPEED_ARGUMENT)
                 ));
 
         length.then(speed);

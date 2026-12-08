@@ -7,9 +7,9 @@ package com.klikli_dev.magicparticleslib.example.command;
 import com.klikli_dev.magicparticleslib.premade.particle.nitor.NitorCoreType;
 import com.klikli_dev.magicparticleslib.premade.particle.nitor.NitorParticleOptions;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.FloatArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -63,55 +63,55 @@ public final class SpawnNitorClientCommand {
                         DEFAULT_INTENSITY,
                         DEFAULT_CORE
                 ));
-        RequiredArgumentBuilder<CommandSourceStack, ?> color = Commands.argument("color", IntegerArgumentType.integer())
+        RequiredArgumentBuilder<CommandSourceStack, ?> color = Commands.argument("color", IntegerArgument.integer())
                 .executes(context -> spawnNitor(
                         context.getSource(),
                         Vec3Argument.getCoordinates(context, "pos"),
-                        IntegerArgumentType.getInteger(context, "color"),
+                        IntegerArgument.getInteger(context, "color"),
                         DEFAULT_SIZE,
                         DEFAULT_SPEED,
                         DEFAULT_INTENSITY,
                         DEFAULT_CORE
                 ));
-        RequiredArgumentBuilder<CommandSourceStack, ?> size = Commands.argument("size", FloatArgumentType.floatArg(0.05F, 16.0F))
+        RequiredArgumentBuilder<CommandSourceStack, ?> size = Commands.argument("size", FloatArgument.floatArg(0.05F, 16.0F))
                 .executes(context -> spawnNitor(
                         context.getSource(),
                         Vec3Argument.getCoordinates(context, "pos"),
-                        IntegerArgumentType.getInteger(context, "color"),
-                        FloatArgumentType.getFloat(context, "size"),
+                        IntegerArgument.getInteger(context, "color"),
+                        FloatArgument.getFloat(context, "size"),
                         DEFAULT_SPEED,
                         DEFAULT_INTENSITY,
                         DEFAULT_CORE
                 ));
-        RequiredArgumentBuilder<CommandSourceStack, ?> speed = Commands.argument("speed", FloatArgumentType.floatArg(0.05F, 8.0F))
+        RequiredArgumentBuilder<CommandSourceStack, ?> speed = Commands.argument("speed", FloatArgument.floatArg(0.05F, 8.0F))
                 .executes(context -> spawnNitor(
                         context.getSource(),
                         Vec3Argument.getCoordinates(context, "pos"),
-                        IntegerArgumentType.getInteger(context, "color"),
-                        FloatArgumentType.getFloat(context, "size"),
-                        FloatArgumentType.getFloat(context, "speed"),
+                        IntegerArgument.getInteger(context, "color"),
+                        FloatArgument.getFloat(context, "size"),
+                        FloatArgument.getFloat(context, "speed"),
                         DEFAULT_INTENSITY,
                         DEFAULT_CORE
                 ));
-        RequiredArgumentBuilder<CommandSourceStack, ?> intensity = Commands.argument("intensity", FloatArgumentType.floatArg(0.0F, 4.0F))
+        RequiredArgumentBuilder<CommandSourceStack, ?> intensity = Commands.argument("intensity", FloatArgument.floatArg(0.0F, 4.0F))
                 .executes(context -> spawnNitor(
                         context.getSource(),
                         Vec3Argument.getCoordinates(context, "pos"),
-                        IntegerArgumentType.getInteger(context, "color"),
-                        FloatArgumentType.getFloat(context, "size"),
-                        FloatArgumentType.getFloat(context, "speed"),
-                        FloatArgumentType.getFloat(context, "intensity"),
+                        IntegerArgument.getInteger(context, "color"),
+                        FloatArgument.getFloat(context, "size"),
+                        FloatArgument.getFloat(context, "speed"),
+                        FloatArgument.getFloat(context, "intensity"),
                         DEFAULT_CORE
                 ));
-        RequiredArgumentBuilder<CommandSourceStack, ?> core = Commands.argument("core", StringArgumentType.word())
+        RequiredArgumentBuilder<CommandSourceStack, ?> core = Commands.argument("core", StringArgument.word())
                 .executes(context -> spawnNitor(
                         context.getSource(),
                         Vec3Argument.getCoordinates(context, "pos"),
-                        IntegerArgumentType.getInteger(context, "color"),
-                        FloatArgumentType.getFloat(context, "size"),
-                        FloatArgumentType.getFloat(context, "speed"),
-                        FloatArgumentType.getFloat(context, "intensity"),
-                        NitorCoreType.fromName(StringArgumentType.getString(context, "core"))
+                        IntegerArgument.getInteger(context, "color"),
+                        FloatArgument.getFloat(context, "size"),
+                        FloatArgument.getFloat(context, "speed"),
+                        FloatArgument.getFloat(context, "intensity"),
+                        NitorCoreType.fromName(StringArgument.getString(context, "core"))
                 ));
 
         intensity.then(core);

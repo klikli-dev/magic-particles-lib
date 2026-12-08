@@ -7,7 +7,7 @@ package com.klikli_dev.magicparticleslib.example.command;
 import com.klikli_dev.magicparticleslib.example.CommonTargeting;
 import com.klikli_dev.magicparticleslib.example.lightning.LightningTestHelper;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import net.minecraft.client.Minecraft;
@@ -33,17 +33,17 @@ public final class SpawnLightningClientCommand {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         LiteralArgumentBuilder<CommandSourceStack> lightning = Commands.literal(LIGHTNING_SUBCOMMAND)
                 .executes(context -> startHoldSimulation(context.getSource(), DEFAULT_DURATION_TICKS, DEFAULT_TICK_SPACING));
-        RequiredArgumentBuilder<CommandSourceStack, ?> durationTicks = Commands.argument("durationTicks", IntegerArgumentType.integer(1))
+        RequiredArgumentBuilder<CommandSourceStack, ?> durationTicks = Commands.argument("durationTicks", IntegerArgument.integer(1))
                 .executes(context -> startHoldSimulation(
                         context.getSource(),
-                        IntegerArgumentType.getInteger(context, "durationTicks"),
+                        IntegerArgument.getInteger(context, "durationTicks"),
                         DEFAULT_TICK_SPACING
                 ));
-        RequiredArgumentBuilder<CommandSourceStack, ?> tickSpacing = Commands.argument("tickSpacing", IntegerArgumentType.integer(1))
+        RequiredArgumentBuilder<CommandSourceStack, ?> tickSpacing = Commands.argument("tickSpacing", IntegerArgument.integer(1))
                 .executes(context -> startHoldSimulation(
                         context.getSource(),
-                        IntegerArgumentType.getInteger(context, "durationTicks"),
-                        IntegerArgumentType.getInteger(context, "tickSpacing")
+                        IntegerArgument.getInteger(context, "durationTicks"),
+                        IntegerArgument.getInteger(context, "tickSpacing")
                 ));
 
         durationTicks.then(tickSpacing);

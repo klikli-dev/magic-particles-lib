@@ -46,9 +46,9 @@ public class NitorParticle extends Particle {
         this.sprites = sprites;
         this.hasPhysics = false;
         this.lifetime = Math.max(1, options.lifetime());
-        this.size = Mth.clamp(options.size(), 0.05F, 16.0F);
-        this.speed = Mth.clamp(options.speed(), 0.05F, 8.0F);
-        this.intensity = Mth.clamp(options.intensity(), 0.0F, 4.0F);
+        this.size = Math.clamp(options.size(), 0.05F, 16.0F);
+        this.speed = Math.clamp(options.speed(), 0.05F, 8.0F);
+        this.intensity = Math.clamp(options.intensity(), 0.0F, 4.0F);
         this.coreType = options.core();
         long positionHash = Double.doubleToLongBits(x) * 31L
                 + Double.doubleToLongBits(y) * 17L
@@ -104,7 +104,7 @@ public class NitorParticle extends Particle {
                 this.coreType == NitorCoreType.LIGHT ? LIGHT_CORE_SPRITE : DARK_CORE_SPRITE, LAST_SPRITE);
 
         float heartbeat = 0.96F + 0.04F * Mth.sin((float) (time * 0.21D + this.phaseOffset));
-        int darkCoreColor = ARGB.colorFromFloat(Mth.clamp(0.95F * this.intensity, 0.0F, 1.0F), 1.0F, 1.0F, 1.0F);
+        int darkCoreColor = ARGB.colorFromFloat(Math.clamp(0.95F * this.intensity, 0.0F, 1.0F), 1.0F, 1.0F, 1.0F);
         coreQuads.add(this.addQuad(baseX, baseY, baseZ,
                 this.size * 0.19F * heartbeat, coreSprite, darkCoreColor));
 
@@ -118,7 +118,7 @@ public class NitorParticle extends Particle {
             float z = baseZ + Mth.cos(seed * 0.83F) * this.size * 0.05F;
             float scale = this.size * (0.4275F + pulse * 0.027F - index * 0.0135F);
             int color = ARGB.colorFromFloat(
-                    Mth.clamp(0.42F * this.intensity, 0.0F, 1.0F),
+                    Math.clamp(0.42F * this.intensity, 0.0F, 1.0F),
                     this.red,
                     this.green,
                     this.blue);
@@ -135,7 +135,7 @@ public class NitorParticle extends Particle {
             float z = baseZ + Mth.cos(seed * 0.77F) * this.size * 0.05F;
             float scale = this.size * (0.205F - index * 0.011F + pulse * 0.01F);
             int color = ARGB.colorFromFloat(
-                    Mth.clamp(0.38F * this.intensity, 0.0F, 1.0F),
+                    Math.clamp(0.38F * this.intensity, 0.0F, 1.0F),
                     this.red,
                     this.green,
                     this.blue);
@@ -156,10 +156,10 @@ public class NitorParticle extends Particle {
             float y = baseY + this.size * (0.10F + rise * 0.38F);
             float z = baseZ + startZ + driftZ - meander * this.size * 0.012F;
             float scale = this.size * Mth.lerp(progress, 0.14F, 0.045F);
-            float fadeIn = Mth.clamp(progress / 0.08F, 0.0F, 1.0F);
-            float fadeOut = Mth.clamp((1.0F - progress) / 0.28F, 0.0F, 1.0F);
+            float fadeIn = Math.clamp(progress / 0.08F, 0.0F, 1.0F);
+            float fadeOut = Math.clamp((1.0F - progress) / 0.28F, 0.0F, 1.0F);
             int color = ARGB.colorFromFloat(
-                    Mth.clamp(0.55F * fadeIn * fadeOut * this.intensity, 0.0F, 1.0F),
+                    Math.clamp(0.55F * fadeIn * fadeOut * this.intensity, 0.0F, 1.0F),
                     this.red,
                     this.green,
                     this.blue);

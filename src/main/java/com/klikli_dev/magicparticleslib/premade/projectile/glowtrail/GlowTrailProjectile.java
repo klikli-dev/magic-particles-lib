@@ -260,7 +260,7 @@ public class GlowTrailProjectile extends Entity {
         double totalDistance = from.distanceTo(to);
         float progress = totalDistance <= 1.0E-6D
                 ? 1.0F
-                : (float) Mth.clamp(this.position().distanceTo(from) / totalDistance, 0.0D, 1.0D);
+                : (float) Math.clamp(this.position().distanceTo(from) / totalDistance, 0.0D, 1.0D);
         int trailColor = withAlpha(interpolateColor(this.startColor(), this.endColor(), progress), DEFAULT_TRAIL_ALPHA);
 
         for (int i = 0; i <= Mth.ceil(segmentCount); i++) {
@@ -301,7 +301,7 @@ public class GlowTrailProjectile extends Entity {
     }
 
     private static int interpolateColor(int startColor, int endColor, float progress) {
-        float clampedProgress = Mth.clamp(progress, 0.0F, 1.0F);
+        float clampedProgress = Math.clamp(progress, 0.0F, 1.0F);
         return ARGB.color(
                 Math.round(Mth.lerp(clampedProgress, ARGB.alpha(startColor), ARGB.alpha(endColor))),
                 Math.round(Mth.lerp(clampedProgress, ARGB.red(startColor), ARGB.red(endColor))),
@@ -311,7 +311,7 @@ public class GlowTrailProjectile extends Entity {
     }
 
     private static int withAlpha(int color, float alpha) {
-        return ARGB.color(Mth.clamp((int) (alpha * 255.0F), 0, 255), ARGB.red(color), ARGB.green(color), ARGB.blue(color));
+        return ARGB.color(Math.clamp((int) (alpha * 255.0F), 0, 255), ARGB.red(color), ARGB.green(color), ARGB.blue(color));
     }
 
     private static Vector3f toVector(Vec3 vec) {

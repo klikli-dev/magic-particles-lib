@@ -110,7 +110,7 @@ public class AuraNodeParticle extends Particle {
         float baseZ = (float) this.z;
         Vec3 cameraPos = camera.position();
         float distance = (float) Math.sqrt(cameraPos.distanceToSqr(this.x, this.y, this.z));
-        float fade = Mth.clamp((FADE_END_DISTANCE - distance) / (FADE_END_DISTANCE - FADE_START_DISTANCE), 0.0F, 1.0F);
+        float fade = Math.clamp((FADE_END_DISTANCE - distance) / (FADE_END_DISTANCE - FADE_START_DISTANCE), 0.0F, 1.0F);
         float alpha = fade * fade * (3.0F - 2.0F * fade);
         float strandAlpha = alpha * 0.78F / Mth.sqrt(Math.max(1, this.strandColors.size()));
 

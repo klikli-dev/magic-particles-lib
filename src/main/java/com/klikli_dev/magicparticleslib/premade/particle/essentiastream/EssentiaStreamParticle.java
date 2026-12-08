@@ -165,7 +165,7 @@ public class EssentiaStreamParticle extends Particle {
 
         // Everything random about this stream comes from its seed, so the same options look the same.
         RandomSource streamRandom = RandomSource.create(options.seed());
-        double variation = Mth.clamp(streamRandom.nextGaussian() * RADIUS_VARIATION_SIGMA, -RADIUS_VARIATION_LIMIT, RADIUS_VARIATION_LIMIT);
+        double variation = Math.clamp(streamRandom.nextGaussian() * RADIUS_VARIATION_SIGMA, -RADIUS_VARIATION_LIMIT, RADIUS_VARIATION_LIMIT);
         this.baseRadius = (float) (options.radius() * (1.0D + variation));
         this.thinning = this.baseRadius;
         this.bodyTicks = capBody(Math.max(options.length(), options.extend()), this.maxBodyTicks);
@@ -327,7 +327,7 @@ public class EssentiaStreamParticle extends Particle {
         if (this.colorChangeAge < 0.0D) {
             return this.rgbColor;
         }
-        double fraction = Mth.clamp((time - this.colorChangeAge) / COLOR_BLEND_TICKS, 0.0D, 1.0D);
+        double fraction = Math.clamp((time - this.colorChangeAge) / COLOR_BLEND_TICKS, 0.0D, 1.0D);
         return blendColor(this.previousColor, this.rgbColor, fraction);
     }
 
@@ -341,7 +341,7 @@ public class EssentiaStreamParticle extends Particle {
     private static int channel(int from, int to, int shift, double fraction) {
         double start = (from >> shift) & 0xFF;
         double end = (to >> shift) & 0xFF;
-        return Mth.clamp(Mth.floor(Mth.lerp(fraction, start, end) + 0.5D), 0, 0xFF);
+        return Math.clamp(Mth.floor(Mth.lerp(fraction, start, end) + 0.5D), 0, 0xFF);
     }
 
     // Changes the cap for later merges. A lower cap shortens the body at once, and the back end follows it as before.
@@ -446,7 +446,7 @@ public class EssentiaStreamParticle extends Particle {
         TickPoint start = this.headTickPath.get(segmentEnd - 1);
         TickPoint end = this.headTickPath.get(segmentEnd);
         double span = end.birth() - start.birth();
-        double fraction = span > 0.0D ? Mth.clamp((targetBirth - start.birth()) / span, 0.0D, 1.0D) : 1.0D;
+        double fraction = span > 0.0D ? Math.clamp((targetBirth - start.birth()) / span, 0.0D, 1.0D) : 1.0D;
         return new TrailSample(
                 Mth.lerp(fraction, start.position(), end.position()),
                 Mth.lerp(fraction, start.arc(), end.arc()),
@@ -508,7 +508,7 @@ public class EssentiaStreamParticle extends Particle {
         }
 
         // Pull toward the waypoint. Its strength grows as the head gets close, so it snaps into targets rather than easing in.
-        double pull = PULL_FACTOR * this.cruiseSpeed / Mth.clamp(distance, STEER_MIN_DISTANCE, STEER_MAX_DISTANCE);
+        double pull = PULL_FACTOR * this.cruiseSpeed / Math.clamp(distance, STEER_MIN_DISTANCE, STEER_MAX_DISTANCE);
         Vec3 acceleration = toTarget.normalize().scale(pull);
         if (this.legStiffness > 0.0D) {
             // Holds the head on the line from the previous route point to the target, so legs stay straight.
@@ -745,9 +745,9 @@ public class EssentiaStreamParticle extends Particle {
 
     private static Vec3 clampPerAxis(Vec3 velocity, double limit, double verticalLimit) {
         return new Vec3(
-                Mth.clamp(velocity.x, -limit, limit),
-                Mth.clamp(velocity.y, -verticalLimit, verticalLimit),
-                Mth.clamp(velocity.z, -limit, limit)
+                Math.clamp(velocity.x, -limit, limit),
+                Math.clamp(velocity.y, -verticalLimit, verticalLimit),
+                Math.clamp(velocity.z, -limit, limit)
         );
     }
 

@@ -97,7 +97,7 @@ public class LightningParticle extends Particle {
     }
 
     private float ageProgress(float partialTickTime) {
-        return Mth.clamp((this.age + partialTickTime) / (float) this.lifetime, 0.0F, 1.0F);
+        return Math.clamp((this.age + partialTickTime) / (float) this.lifetime, 0.0F, 1.0F);
     }
 
     private int currentColor(float partialTickTime) {

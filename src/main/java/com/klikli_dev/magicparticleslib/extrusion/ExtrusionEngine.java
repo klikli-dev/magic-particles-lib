@@ -285,10 +285,10 @@ public final class ExtrusionEngine {
      */
     public static int argb(float red, float green, float blue, float alpha) {
         return ARGB.color(
-                Mth.floor(Mth.clamp(alpha, 0.0F, 1.0F) * 255.0F),
-                Mth.floor(Mth.clamp(red, 0.0F, 1.0F) * 255.0F),
-                Mth.floor(Mth.clamp(green, 0.0F, 1.0F) * 255.0F),
-                Mth.floor(Mth.clamp(blue, 0.0F, 1.0F) * 255.0F)
+                Mth.floor(Math.clamp(alpha, 0.0F, 1.0F) * 255.0F),
+                Mth.floor(Math.clamp(red, 0.0F, 1.0F) * 255.0F),
+                Mth.floor(Math.clamp(green, 0.0F, 1.0F) * 255.0F),
+                Mth.floor(Math.clamp(blue, 0.0F, 1.0F) * 255.0F)
         );
     }
 

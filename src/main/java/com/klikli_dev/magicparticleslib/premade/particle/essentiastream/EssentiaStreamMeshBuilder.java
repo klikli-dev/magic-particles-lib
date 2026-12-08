@@ -177,7 +177,7 @@ final class EssentiaStreamMeshBuilder {
 
     // Cosine taper from zero at the back end to one, over TAIL_TICKS of the body.
     private static double tailTaper(double ticksFromBack) {
-        double fraction = Mth.clamp(ticksFromBack / TAIL_TICKS, 0.0D, 1.0D);
+        double fraction = Math.clamp(ticksFromBack / TAIL_TICKS, 0.0D, 1.0D);
         return 0.5D - 0.5D * Math.cos(Math.PI * fraction);
     }
 
@@ -191,6 +191,6 @@ final class EssentiaStreamMeshBuilder {
     }
 
     private static int channel(double value) {
-        return Mth.clamp(Mth.floor(value), 0, OPAQUE);
+        return Math.clamp(Mth.floor(value), 0, OPAQUE);
     }
 }

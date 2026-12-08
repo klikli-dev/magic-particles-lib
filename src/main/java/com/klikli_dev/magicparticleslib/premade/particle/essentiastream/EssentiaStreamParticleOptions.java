@@ -132,8 +132,8 @@ public record EssentiaStreamParticleOptions(
         public Twirl {
             index = Math.max(0, index);
             center = center == null ? Vec3.ZERO : center;
-            radius = Float.isNaN(radius) ? EssentiaStreamRoute.MIN_TWIRL_RADIUS : Mth.clamp(radius, EssentiaStreamRoute.MIN_TWIRL_RADIUS, EssentiaStreamRoute.MAX_TWIRL_RADIUS);
-            turns = Float.isNaN(turns) ? 0.0F : Mth.clamp(turns, -EssentiaStreamRoute.MAX_TWIRL_TURNS, EssentiaStreamRoute.MAX_TWIRL_TURNS);
+            radius = Float.isNaN(radius) ? EssentiaStreamRoute.MIN_TWIRL_RADIUS : Math.clamp(radius, EssentiaStreamRoute.MIN_TWIRL_RADIUS, EssentiaStreamRoute.MAX_TWIRL_RADIUS);
+            turns = Float.isNaN(turns) ? 0.0F : Math.clamp(turns, -EssentiaStreamRoute.MAX_TWIRL_TURNS, EssentiaStreamRoute.MAX_TWIRL_TURNS);
             startY = Float.isNaN(startY) ? 0.0F : startY;
             endY = Float.isNaN(endY) ? 0.0F : endY;
         }
@@ -145,17 +145,17 @@ public record EssentiaStreamParticleOptions(
         color = color & RGB_MASK;
         radius = Math.max(0.0F, Float.isNaN(radius) ? 0.0F : radius);
         extend = Math.max(0, extend);
-        verticalBoost = Float.isNaN(verticalBoost) ? 0.0F : Mth.clamp(verticalBoost, -MAX_SPEED, MAX_SPEED);
+        verticalBoost = Float.isNaN(verticalBoost) ? 0.0F : Math.clamp(verticalBoost, -MAX_SPEED, MAX_SPEED);
         waypoints = clampList(waypoints, MAX_WAYPOINTS);
         launchDirection = launchDirection == null ? Optional.empty() : launchDirection;
-        length = Mth.clamp(length, MIN_LENGTH, MAX_LENGTH);
-        speed = Float.isNaN(speed) ? DEFAULT_SPEED : Mth.clamp(speed, MIN_SPEED, MAX_SPEED);
-        waypointReach = Float.isNaN(waypointReach) ? DEFAULT_WAYPOINT_REACH : Mth.clamp(waypointReach, MIN_WAYPOINT_REACH, MAX_WAYPOINT_REACH);
-        legStiffness = Float.isNaN(legStiffness) ? DEFAULT_LEG_STIFFNESS : Mth.clamp(legStiffness, 0.0F, MAX_LEG_STIFFNESS);
-        maxBodyTicks = Mth.clamp(maxBodyTicks, 0, MAX_LENGTH);
+        length = Math.clamp(length, MIN_LENGTH, MAX_LENGTH);
+        speed = Float.isNaN(speed) ? DEFAULT_SPEED : Math.clamp(speed, MIN_SPEED, MAX_SPEED);
+        waypointReach = Float.isNaN(waypointReach) ? DEFAULT_WAYPOINT_REACH : Math.clamp(waypointReach, MIN_WAYPOINT_REACH, MAX_WAYPOINT_REACH);
+        legStiffness = Float.isNaN(legStiffness) ? DEFAULT_LEG_STIFFNESS : Math.clamp(legStiffness, 0.0F, MAX_LEG_STIFFNESS);
+        maxBodyTicks = Math.clamp(maxBodyTicks, 0, MAX_LENGTH);
         twirls = clampList(twirls, MAX_TWIRLS);
         key = key == null ? Optional.empty() : key;
-        cornerRadius = Float.isNaN(cornerRadius) ? 0.0F : Mth.clamp(cornerRadius, 0.0F, MAX_CORNER_RADIUS);
+        cornerRadius = Float.isNaN(cornerRadius) ? 0.0F : Math.clamp(cornerRadius, 0.0F, MAX_CORNER_RADIUS);
     }
 
     /**
@@ -259,7 +259,7 @@ public record EssentiaStreamParticleOptions(
     /**
      * An approximate flight time in ticks: the route length divided by the speed per tick. It ignores steering, so it is
      * an estimate, not a bound. Real flights usually take longer because of the steering turns. Diagonal routes can be
-     * faster, since the per-axis velocity clamp lets the total speed reach up to about √3 times the speed.
+     * faster, since the per-axis velocity clamp lets the total speed reach up to about âˆš3 times the speed.
      */
     public int straightFlightTicks() {
         double cruisePerTick = this.speed / TICKS_PER_SECOND;

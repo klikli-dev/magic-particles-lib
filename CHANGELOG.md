@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [release/v26.4-1.11.3] - 2026-12-26
+### :bug: Bug Fixes
+- [`9f02fec`](https://github.com/klikli-dev/magic-particles-lib/commit/9f02fecb2a1f227ab7d98ca8ec3000e89f8fd8da) - essentia stream shader failing to compile on 26.4 *(commit by [@klikli-dev](https://github.com/klikli-dev))*
+
+
 ## [release/v26.4-1.11.2] - 2026-12-14
 ### :wrench: Chores
 - [`79a86e6`](https://github.com/klikli-dev/magic-particles-lib/commit/79a86e6db03ad8673c3054694fa5886174f8bcf2) - update NeoForge to 26.4.0.32-beta *(commit by [@klikli-dev](https://github.com/klikli-dev))*
@@ -130,3 +135,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [release/v26.3-1.11.0]: https://github.com/klikli-dev/magic-particles-lib/compare/release/v26.3-1.10.0...release/v26.3-1.11.0
 [release/v26.4-1.11.0]: https://github.com/klikli-dev/magic-particles-lib/compare/release/v26.4-0.0.0...release/v26.4-1.11.0
 [release/v26.4-1.11.2]: https://github.com/klikli-dev/magic-particles-lib/compare/release/v26.4-1.11.1...release/v26.4-1.11.2
+[release/v26.4-1.11.3]: https://github.com/klikli-dev/magic-particles-lib/compare/release/v26.4-1.11.2...release/v26.4-1.11.3
